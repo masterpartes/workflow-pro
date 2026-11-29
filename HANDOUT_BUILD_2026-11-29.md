@@ -48,7 +48,8 @@ screenshot with 2 parts 89 s; closed auction 6 s.
 - **Done when:** `v_linea` shows the pending rows and the counts match what is open in the three Excel
   files. From then on, those Excel files stop being filled.
 
-### Session B — Save quotes (step 4)
+### Session B — DROPPED 29-nov (do not build; see PLAN_MASTER_PARTES.md)
+Alejandro: no new recording tasks. Periodic quote-vs-pedido review later instead. Session C must not rely on saved quotes. The text below is history.
 - Migration `012_cotizaciones.sql`: `cotizacion` (ref, date, source Alejandro/Santiago, client, tier,
   SIPO clave, close time, vehicle, VIN) + `cotizacion_linea` (number, description, qty, source, FOB,
   Quito cost, suggested, bid price, awarded, awarded price). RLS policy + GRANT on both.

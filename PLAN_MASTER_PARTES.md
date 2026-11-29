@@ -37,7 +37,7 @@ Liberar a Alejandro (trabaja en oficina; Master Partes solo temprano y de noche)
 | 1 | Tabla única + página Líneas + vistas + import pendientes | **Inpart + SIPO cargados 29-nov (31 pedidos, 83 partes); faltan pedidos manuales (Alejandro)** |
 | 2 | Agente de Santiago (29-nov: agente completo, pipeline abandonado): carpeta `C:\MasterPartesBot\agente`, carril en el relay, cola, imagen cliente | **FUNCIONA y probado 29-nov** (mejorar velocidad y precisión más adelante) |
 | 3 | Workers: userscript con AVK + PartSouq catálogo + PartSouq precio/stock/peso + Partslink24; latidos y alertas | instalado (v12); PartSouq y AVK probados; Mitsubishi en Partslink24 sin probar |
-| 4 | Guardar líneas de cotización (de Alejandro y de Santiago) + precio ofertado/adjudicado | **código listo 29-nov; falta aplicar 012, reiniciar app y bot, línea en la skill (esperando OK) y probar** |
+| 4 | ~~Guardar líneas de cotización + precio ofertado~~ | **DESCARTADO 29-nov (Alejandro): no agregar tareas de registro.** En su lugar, revisión periódica (abajo) |
 | 5 | Adjudicación por captura → filas de pedido; despacho Panatlantic (tabla + Word facturas) | pendiente |
 | 6 | Alertas a Santiago por Telegram (atrasados, problema, llegó sin destino) — sin IA | pendiente |
 | 7 | Margen: export para el agente contable | pendiente (vista `v_margen_mes` ya existe) |
@@ -45,10 +45,9 @@ Liberar a Alejandro (trabaja en oficina; Master Partes solo temprano y de noche)
 
 ## Estado (actualizar)
 
-- 29-nov, sesión B: `012_cotizaciones.sql` (tablas `cotizacion` y `cotizacion_linea`, SIN aplicar aún).
-  `quote_list` guarda sola en la base (si falla: `data\cotizaciones\_sin_subir.log`). Tools nuevas
-  `guardar_cotizacion` y `registrar_oferta`; en Telegram `ofertado <clave|ref> 1:250 2:80` (sin IA, sin "sí").
-  El relay marca origen Santiago. Probado solo con base simulada.
+- 29-nov, paso 4 descartado: no se registra cada cotización ni el precio ofertado. Más adelante, revisión
+  periódica: juntar las cotizaciones enviadas, ver cuáles terminaron en pedido y calibrar precios con eso.
+  Sin carga manual de Alejandro. La sesión C no debe depender de cotizaciones guardadas en la base.
 
 - 29-nov, sesión A: login en el dashboard y base cerrada a la clave pública (011_seguridad.sql, aplicada).
   Líneas agrupada por pedido. Cargados Inpart (oct-nov) y SIPO (desde PBL-9827): 31 pedidos, 83 partes,
