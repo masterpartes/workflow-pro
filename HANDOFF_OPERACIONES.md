@@ -68,3 +68,11 @@ If nothing is pending, say so in one line. If the computer is unreachable, still
 - W-106263: 8 prices saved (USD 262.51). PSA part due from AVK 11-Dec. The 21% VAT removal is unconfirmed against his AVK balance.
 - Some older lines show cost above sale (e.g. Komatsu mirror, Mitsubishi door, CAT mirror): ask when relevant.
 - Profit tracking starts 29-Nov, no backfill. No invoices or bills recorded yet.
+
+## Build changes coming (from the coordinator, 29-Nov 18:45)
+- Session D of `HANDOUT_BUILD_2026-11-29.md` adds `registrar_cobro` (payments and retentions) and more
+  `actualizar_lineas` fields (instruccion, numero_guia, fecha_compra, orden_proveedor, costo_real_usd,
+  precio_venta). When Alejandro says "re-read the handoff", use them.
+- After Session D, **Santiago records deliveries, local shipment and his receipts by Telegram**. Always
+  look up current state before a write, and don't record the same delivery twice.
+- Monitoring: Vercel's colour coding plus your reminders. No separate alert system is being built.
