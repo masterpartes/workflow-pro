@@ -12,41 +12,24 @@ export const AuthProvider = ({ children }) => {
   const [appPublicSettings] = useState({});
 
   useEffect(() => {
-    // Check current Supabase session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
-        setUser(session.user);
-        setIsAuthenticated(true);
-      } else {
-        // No session — app runs without auth (open access)
-        setIsAuthenticated(true);
-        setUser({ full_name: 'Usuario', email: '' });
-      }
+    const aplicar = (session) => {
+      setUser(session?.user ?? null);
+      setIsAuthenticated(Boolean(session));
       setIsLoadingAuth(false);
-    });
+    };
 
-    // Listen for auth state changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session) {
-        setUser(session.user);
-        setIsAuthenticated(true);
-      } else {
-        setIsAuthenticated(true);
-        setUser({ full_name: 'Usuario', email: '' });
-      }
-    });
+    supabase.auth.getSession().then(({ data: { session } }) => aplicar(session));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => aplicar(session));
 
     return () => subscription.unsubscribe();
   }, []);
 
   const logout = async () => {
     await supabase.auth.signOut();
-    setUser({ full_name: 'Usuario', email: '' });
-    setIsAuthenticated(true);
   };
 
   const navigateToLogin = () => {
-    // No-op: app is open access
+    // No-op: App.jsx muestra Login cuando no hay sesion
   };
 
   const checkAppState = () => {
