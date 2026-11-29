@@ -709,7 +709,7 @@ async def undo_last(usuario: str, confirmar: bool = False) -> dict:
             for r in filas:
                 if r["tabla"] == "Gasto":
                     await update(c, "Gasto", r["fila_id"], {"estado": "anulado"})
-                elif r["antes"] is None and r["tabla"] in ("Order", "OrderItem"):
+                elif r["antes"] is None and r["tabla"] in ("Order", "OrderItem", "Invoice"):
                     await delete(c, r["tabla"], r["fila_id"])
                 elif r["antes"]:
                     await update(c, r["tabla"], r["fila_id"], r["antes"])
@@ -899,6 +899,171 @@ async def actualizar_lineas(cambios: list[dict], usuario: str, confirmar: bool =
                 await update(c, "OrderItem", it["id"], nuevo)
                 await log(c, u, "actualizar_lineas", "OrderItem", it["id"], antes, {**nuevo, "_lote": lote})
         return {"ok": True, "escrito": True, "texto": f"✓ {len(plan)} línea(s) actualizadas."}
+    except (OpsError, ValueError) as e:
+        return {"ok": False, "error": str(e)}
+
+
+# ── Facturas de venta y vista de utilidad ──────────────────────────────────────
+
+_INICIO_UTILIDAD = "2026-11-29"   # desde aqui se llevan costos; sin carga retroactiva
+
+
+@mcp.tool()
+async def registrar_factura(numero_factura: str, pedido: str, subtotal_sin_iva: float,
+                            usuario: str, fecha_emision: str = "", linea_ids: list[str] = [],
+                            confirmar: bool = False) -> dict:
+    """
+    Registrar una factura de VENTA emitida. Solo Alejandro. Vista previa primero;
+    escribir solo tras "si". Se deshace con undo_last.
+
+    Args:
+        numero_factura:   como sale en la factura.
+        pedido:           id, numero, placa o texto del pedido.
+        subtotal_sin_iva: USD sin IVA.
+        fecha_emision:    AAAA-MM-DD; por defecto hoy en Quito.
+        linea_ids:        ids de OrderItem facturados (quedan con factura_numero). No adivinar.
+    """
+    import httpx, uuid as _u, datetime as dt
+    from shared.ops import select, insert, update, log, usuario_valido, hoy_quito, OpsError
+    try:
+        u = usuario_valido(usuario)
+        if u != "Alejandro":
+            raise OpsError("registrar facturas lo hace solo el dueño")
+        num = (numero_factura or "").strip()
+        if not num or not subtotal_sin_iva or subtotal_sin_iva <= 0:
+            raise OpsError("faltan numero de factura o subtotal (mayor a 0)")
+        f = dt.date.fromisoformat(fecha_emision or hoy_quito()).isoformat()
+        if not all(_uuid_like(i) for i in linea_ids):
+            raise OpsError("id de linea no valido")
+        async with httpx.AsyncClient(timeout=60) as c:
+            if await select(c, "Invoice", {"numero_factura": f"eq.{num}", "select": "id"}):
+                raise OpsError(f"la factura {num} ya esta registrada")
+            order, cands = await _resolver_pedido(c, pedido)
+            if not order:
+                return {"ok": False, "elegir": True, "error": "No hay un unico pedido que coincida.",
+                        "candidatos": [{"id": o["id"], "pedido": o["numero_pedido"],
+                                        "cliente": o["cliente"]} for o in (cands or [])]}
+            lineas = []
+            for i in linea_ids:
+                r = await select(c, "OrderItem", {"id": f"eq.{i}", "select": "*"})
+                if not r:
+                    raise OpsError(f"no existe la linea {i}")
+                if r[0].get("factura_numero") and r[0]["factura_numero"] != num:
+                    raise OpsError(f"{r[0]['producto_nombre']} ya tiene factura {r[0]['factura_numero']}")
+                lineas.append(r[0])
+            texto = (f"Factura {num} · {f}\n{order['cliente']} · {order['numero_pedido']}\n"
+                     f"Subtotal sin IVA: USD {subtotal_sin_iva:,.2f}\n"
+                     + ("Líneas: " + ", ".join(x["producto_nombre"][:30] for x in lineas)
+                        if lineas else "⚠ sin líneas: no entra en la vista de margen"))
+            if not confirmar:
+                return {"ok": True, "vista_previa": True, "texto": texto + "\n¿Sí?"}
+            lote = _u.uuid4().hex
+            row = {"numero_factura": num, "pedido_id": order["id"],
+                   "pedido_numero": order["numero_pedido"] or "?", "cliente": order["cliente"] or "?",
+                   "monto_total": round(float(subtotal_sin_iva), 2), "estado": "facturado",
+                   "fecha_emision": f, "notas": "monto sin IVA"}
+            inv = await insert(c, "Invoice", row)
+            await log(c, u, "registrar_factura", "Invoice", inv["id"], None, {**row, "_lote": lote})
+            for x in lineas:
+                await update(c, "OrderItem", x["id"], {"factura_numero": num})
+                await log(c, u, "registrar_factura", "OrderItem", x["id"],
+                          {"factura_numero": x.get("factura_numero")},
+                          {"factura_numero": num, "_lote": lote})
+        return {"ok": True, "escrito": True, "texto": f"✓ Factura {num} registrada."}
+    except (OpsError, ValueError) as e:
+        return {"ok": False, "error": str(e)}
+
+
+@mcp.tool()
+async def resumen_utilidad(desde: str = "", hasta: str = "") -> dict:
+    """
+    READ-ONLY. Utilidad del periodo (fechas AAAA-MM-DD; por defecto desde el inicio hasta hoy).
+    Vista de caja: facturado sin IVA - piezas compradas - flete/aduana/otros sin IVA.
+    Vista de margen: lineas facturadas, venta - su compra - gastos como % de las compras
+    (ultimos 90 dias). La compra se fecha cuando se registro su precio.
+    """
+    import httpx, datetime as dt
+    from shared.ops import select, hoy_quito, QUITO, OpsError
+    try:
+        hasta_d = dt.date.fromisoformat(hasta or hoy_quito())
+        inicio = dt.date.fromisoformat(_INICIO_UTILIDAD)
+        desde_d = max(dt.date.fromisoformat(desde or _INICIO_UTILIDAD), inicio)
+        base_d = max(hasta_d - dt.timedelta(days=89), inicio)   # ventana del % de gastos
+
+        async with httpx.AsyncClient(timeout=60) as c:
+            async def todo(tabla, params):
+                filas = []
+                while True:
+                    r = await select(c, tabla, {**params, "order": "id", "limit": "1000",
+                                                "offset": str(len(filas))})
+                    filas += r
+                    if len(r) < 1000:
+                        return filas
+
+            async def por_ids(tabla, campo, valores, sel):
+                out = []
+                for i in range(0, len(valores), 80):
+                    v = ",".join('"%s"' % x.replace('"', "") for x in valores[i:i + 80])
+                    out += await todo(tabla, {campo: f"in.({v})", "select": sel})
+                return out
+
+            # compras: fecha = primer registro del precio de cada linea
+            logs = await todo("bot_log", {"tool": "eq.actualizar_lineas", "deshecho": "is.false",
+                                          "select": "fila_id,created_date,despues"})
+            fechas = {}
+            for g in logs:
+                if (g.get("despues") or {}).get("precio_compra") is None:
+                    continue
+                d = dt.datetime.fromisoformat(g["created_date"].replace("Z", "+00:00")).astimezone(QUITO).date()
+                fechas[g["fila_id"]] = min(d, fechas.get(g["fila_id"], d))
+            items = await por_ids("OrderItem", "id", sorted(fechas), "id,cantidad,precio_compra,estado")
+
+            def compras(a, b):
+                return sum(float(x["precio_compra"] or 0) * (x.get("cantidad") or 1) for x in items
+                           if x["estado"] != "cancelado" and a <= fechas[x["id"]] <= b)
+
+            gastos = [g for g in await todo("Gasto", {"select": "fecha,monto_usd,iva_usd,categoria,estado"})
+                      if g["estado"] != "anulado"]
+
+            def en(g, a, b):
+                return a.isoformat() <= g["fecha"] <= b.isoformat()
+
+            def neto(g):
+                return float(g["monto_usd"]) - float(g.get("iva_usd") or 0)
+
+            facturas = await todo("Invoice", {"and": f"(fecha_emision.gte.{desde_d},fecha_emision.lte.{hasta_d})",
+                                              "select": "numero_factura,monto_total"})
+            vendidas = await por_ids("OrderItem", "factura_numero",
+                                     [x["numero_factura"] for x in facturas],
+                                     "producto_nombre,cantidad,precio_compra,precio_venta,factura_numero")
+
+        ventas = sum(float(x["monto_total"]) for x in facturas)
+        piezas = compras(desde_d, hasta_d)
+        periodo = [g for g in gastos if en(g, desde_d, hasta_d)]
+        por_cat = {}
+        for g in periodo:
+            por_cat[g["categoria"]] = round(por_cat.get(g["categoria"], 0) + neto(g), 2)
+        otros = sum(neto(g) for g in periodo)
+        iva = sum(float(g.get("iva_usd") or 0) for g in periodo)
+
+        completas = [x for x in vendidas if x.get("precio_compra") and x.get("precio_venta") is not None]
+        v = sum(float(x["precio_venta"]) * (x.get("cantidad") or 1) for x in completas)
+        k = sum(float(x["precio_compra"]) * (x.get("cantidad") or 1) for x in completas)
+        base_compras = compras(base_d, hasta_d)
+        pct = sum(neto(g) for g in gastos if en(g, base_d, hasta_d)) / base_compras if base_compras else None
+        sin_lineas = sorted({x["numero_factura"] for x in facturas} - {x["factura_numero"] for x in vendidas})
+
+        return {"ok": True, "desde": desde_d.isoformat(), "hasta": hasta_d.isoformat(),
+                "caja": {"facturas": len(facturas), "ventas_sin_iva": round(ventas, 2),
+                         "compra_piezas": round(piezas, 2), "gastos_sin_iva": round(otros, 2),
+                         "gastos_por_categoria": por_cat, "utilidad": round(ventas - piezas - otros, 2),
+                         "iva_en_gastos_aparte": round(iva, 2)},
+                "margen": {"lineas_con_compra": len(completas),
+                           "lineas_sin_compra": len(vendidas) - len(completas),
+                           "venta": round(v, 2), "compra": round(k, 2),
+                           "gastos_pct_sobre_compra": None if pct is None else round(pct, 4),
+                           "utilidad_estimada": None if pct is None or not completas else round(v - k - k * pct, 2),
+                           "facturas_sin_lineas": sin_lineas}}
     except (OpsError, ValueError) as e:
         return {"ok": False, "error": str(e)}
 

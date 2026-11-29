@@ -242,3 +242,12 @@ Chrome de trabajo. Cambios en `relay\` piden reiniciar `MODO_REMOTO.bat`; cambio
 Claude. 409 en el bot = otra instancia: terminar python.exe / claude.exe. El shell de la VM no llega a Supabase
 ni a eBay (usar las tools MCP). Los tiempos de cada pedido están en `relay\uso.csv` (hora de Quito). Misma cuota
 del plan: sesiones cortas.
+
+## Rutina de compra (acordada 29-nov-2026)
+Al comprar, Alejandro manda captura del pedido. Se cruzan las piezas con las lineas abiertas, vista previa y, con "si", `actualizar_lineas`: estado -> comprado y precio_compra.
+- precio_compra = precio en EUR sin IVA 21% x tipo de cambio BCE del dia de la compra x 1.05 (ISD). En compras USD: pagado x 1.05.
+- Sin flete ni aduana: es una vista general de utilidad, no auditoria. (Auvika funciona con saldo; no se concilian las recargas.)
+- Pieza sin match o con mas de una linea posible: preguntar.
+
+## Vista de utilidad (desde 29-nov-2026, sin carga retroactiva)
+Compras: rutina de compra. Ventas: `registrar_factura` (monto sin IVA). Flete/aduana/otros: `record_expense` (con iva_usd para separarlo). Consulta: `resumen_utilidad`. Falta reiniciar la app y probar con datos reales.
