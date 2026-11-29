@@ -227,7 +227,9 @@ def servicio_pl24(vin: str) -> str:
     return PL24_WMI.get((vin or "")[:3].upper(), "")
 
 
-async def partslink_crudo(vin: str, piezas: list[dict], servicio: str = "", espera_s: int = 240) -> dict:
+async def partslink_crudo(vin: str, piezas: list[dict], servicio: str = "", espera_s: int = 240,
+                          completo: bool = False, laminas: Optional[list] = None,
+                          omitir: Optional[list] = None, sin_pr: bool = False) -> dict:
     """piezas = [{"desc": "parabrisas", "en": "windscreen"}]. Devuelve hits y láminas en texto."""
     v = normalizar_vin(vin)
     if not v:
@@ -241,10 +243,13 @@ async def partslink_crudo(vin: str, piezas: list[dict], servicio: str = "", espe
         en = re.sub(r"[^\w\s,\-]", " ", str(p.get("en", ""))).strip()[:60]
         if desc or en:
             terms.append({"desc": desc, "en": en})
-    if not terms:
+    if not terms and not (completo and laminas):
         return {"ok": False, "error": "sin piezas"}
-    return await _encolar_y_esperar({"vin": "PL24:" + v, "descripciones": {"servicio": serv, "terminos": terms[:12]}},
-                                    espera_s, wid=2)
+    pedido = {"servicio": serv, "terminos": terms[:60 if completo else 12]}
+    if completo:        # pipeline remoto: códigos PR + láminas completas (userscript v8)
+        pedido["completo"] = True
+        pedido.update(laminas=list(laminas or [])[:16], omitir=list(omitir or []), sin_pr=sin_pr)
+    return await _encolar_y_esperar({"vin": "PL24:" + v, "descripciones": pedido}, espera_s, wid=2)
 
 
 # ── Emparejado (una llamada chica de IA) ─────────────────────────────────────

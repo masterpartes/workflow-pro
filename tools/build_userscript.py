@@ -48,7 +48,7 @@ def main():
         "// ==UserScript==\n"
         "// @name         Master Partes workers (AVK + PartSouq + Partslink24)\n"
         "// @namespace    masterpartes\n"
-        "// @version      5\n"
+        "// @version      11\n"
         "// @description  Un solo worker: elige AVK o PartSouq segun la pagina y arranca solo.\n"
         "// @match        https://avkparts.lt/*\n"
         "// @match        https://www.avkparts.lt/*\n"

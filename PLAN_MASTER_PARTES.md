@@ -33,8 +33,8 @@ Liberar a Alejandro (trabaja en oficina; Master Partes solo temprano y de noche)
 |---|---|---|
 | 0 | Limpieza: commit, 009, retirar legado, rotar Inpart | parcial (010 hecho; 009 sin aplicar; legado y rotación pendientes) |
 | 1 | Tabla única + página Líneas + vistas + import pendientes | código y base LISTOS; **import pendiente (Alejandro)** |
-| 2 | Agente de Santiago (REDISEÑO 28-nov: pipeline + IA mínima, ver Estado): carpeta `C:\MasterPartesBot\agente`, carril en el relay, cola, imagen cliente | código LISTO; **setup de laptop y prueba pendientes** |
-| 3 | Workers: userscript con AVK + PartSouq catálogo + PartSouq precio/stock/peso; latidos y alertas | código LISTO 28-nov (tools `catalogo_partsouq`, `precio_partsouq`; alertas en el relay); **falta instalar Tampermonkey + userscript y probar** |
+| 2 | Agente de Santiago (29-nov: agente completo, pipeline abandonado): carpeta `C:\MasterPartesBot\agente`, carril en el relay, cola, imagen cliente | funciona por Telegram; faltan pruebas (ver PRÓXIMA SESIÓN) |
+| 3 | Workers: userscript con AVK + PartSouq catálogo + PartSouq precio/stock/peso + Partslink24; latidos y alertas | instalado (v11); PartSouq probado; Mitsubishi en Partslink24 sin probar |
 | 4 | Guardar líneas de cotización (de Alejandro y de Santiago) + precio ofertado/adjudicado | pendiente |
 | 5 | Adjudicación por captura → filas de pedido; despacho Panatlantic (tabla + Word facturas) | pendiente |
 | 6 | Alertas a Santiago por Telegram (atrasados, problema, llegó sin destino) — sin IA | pendiente |
@@ -89,6 +89,7 @@ Liberar a Alejandro (trabaja en oficina; Master Partes solo temprano y de noche)
   texto de lámina) + AVK precio por número; sesiones de construcción cortas.
 - 28-nov: verificado: 0 líneas importadas; el agente nunca corrió (no hay `agente\historial`);
   bot sin uso desde 18-oct; workers AVK/catálogo sin latido desde 28/29-oct.
+- 29-nov: se abandona el pipeline; Telegram usa el agente. PartSouq lee la 2ª entrada del VIN (v11).
 
 ## Archivos clave
 - `workflow-pro\supabase\migrations\010_lineas.sql`, `src\pages\Lineas.jsx`
@@ -98,65 +99,50 @@ Liberar a Alejandro (trabaja en oficina; Master Partes solo temprano y de noche)
 - `PUBLICAR.bat` (push → Vercel; el push solo funciona desde la laptop)
 
 
-## PRÓXIMA SESIÓN — empezar acá (reescrito 28-nov 20:30)
+## PRÓXIMA SESIÓN — empezar acá (reescrito 29-nov 09:00 Budapest)
 
-**Objetivo:** carril remoto de Santiago alineado con el proceso de escritorio de Alejandro. NO tocar la
-skill `masterpartes-cotizacion` ni el proceso de escritorio (Alejandro filtra SIPO, pasa el link de la
-carpeta, el agente cotiza ~10 subastas en ~10 min: eso queda igual). Cualquier cambio a una skill = mostrar
-el diff y esperar el OK. Escala real: 10+ subastas de 20+ piezas por día (100+ piezas).
+**Decisión (29-nov, Alejandro):** Telegram llama al AGENTE, igual que Alejandro desde la app de escritorio. Se
+abandona el pipeline remoto paralelo (`relay\pipeline.py`, `ia_min.py`): era ineficiente y cotizaba mucho peor
+que el proceso existente. Queda apagado (sin `"pipeline": true`); no seguir construyéndolo. Con esto se anulan
+la comparación escritorio/pipeline y los pendientes del pipeline de la versión anterior de esta sección.
+Esto sigue siendo solo parte del paso 2 (y workers del 3): la tabla "Pasos" 0–8 no cambia.
 
-**Diseño acordado:** motor en código (`C:\MasterPartesBot\relay\pipeline.py`) con la SUBASTA como unidad:
-1 lectura del pedido (Haiku) → catálogo por VIN (worker) → 1 emparejado por subasta (Sonnet, solo el texto de
-lámina relevante) → precios en lote (PartSouq / AVK bulk / eBay API en paralelo) → tabla. Las líneas con ⚠
-(variantes, PR, pieza "más cercana" como el caucho del Skoda) pasan al agente completo con las skills. Nada se
-descarta: lo difícil va por la vía lenta o "⚠ necesita a Alejandro".
+**Cómo cotiza Santiago:** un pedido a la vez (número, "pieza + VIN" o captura de una subasta; lotes no).
+Respuesta corta de teléfono: GEN y ALT, costo puesto en Quito -> precio sugerido. AVK siempre marcado ⚠ (flete
+Vilnius→Miami incierto). El nombre de la pieza lo averigua el agente. No dañar el proceso de escritorio; todo
+cambio a una skill = mostrar el diff y esperar el OK.
 
-**Hecho (28-nov, Sonnet/Opus):** `relay\ia_min.py` (llamada mínima, imagen por stream-json), `relay\pipeline.py`
-(leer → ruteo WMI PartSouq/Partslink24 → emparejar con validación del número contra el texto → precios
-PartSouq o AVK + eBay `ebay_service.search_part` en paralelo, regla eBay genuino < 40 % → ⚠ → costo Quito con
-`quote_quito_cost` → tabla §3), `relay\test_pipeline.py` (simulado), `PROBAR_PIPELINE.bat` (Montero + Skoda,
-o arrastrar una captura encima), carril en `telegram_relay.py` (`correr_pedido`, `/agente <pedido>` fuerza el
-agente; backup `.bak-2026-11-28`). **Carril APAGADO**: se prende con `"pipeline": true` en `relay_config.json`.
+**Montaje:** `MODO_REMOTO.bat` abre Chrome de trabajo (perfil `chrome_trabajo`, sin Gmail): Telegram web,
+PartSouq/AVK/Partslink24 `#mpworker`, oempartsonline.com, mbpartsgiant. Agente en `C:\MasterPartesBot\agente`
+(CLAUDE.md, copia de las skills), conversación persistente en el relay (`--resume`; se reinicia por día, cada 15
+pedidos, `/nuevo` o error). `C:\MasterPartesBot` NO está en git; respaldos en `_respaldo-2026-11-29`.
 
-**Medido en la laptop:** IA 0.1–0.8 ¢ por pedido corto (Skoda 3.8 ¢: demasiado texto de Partslink24 al
-emparejar). Etapas: leer 2.5 s, emparejar 2–6 s, precios 4–13 s, catálogo 15–24 s… pero 127 s cuando la
-pestaña del worker estuvo en segundo plano (Chrome frena timers de pestañas ocultas a ~1/min).
-Montero OK (8301D438, reemplazo 26010W570P, sin stock; eBay genuino $430 rechazado por la regla del 40 %).
-Skoda: número 6VA 845 011 K NVB OK; AVK no lo encuentra con NVB → arreglado (busca también 6VA845011K),
-SIN PROBAR en la laptop; caucho sin número (correcto que vaya ⚠ al agente: en escritorio fue juicio, vidrio
-pegado → 6VA823723 sello del panel frontal + adhesivo D 169 300 M2 + primer D 009 200 02).
+**Hecho y probado (29-nov):**
+- Worker PartSouq (userscript v11): un VIN puede tener 2 entradas y la 1ª oculta piezas ("does not apply").
+  Ahora lee las ocultas en la otra entrada ("[OTRA ENTRADA PartSouq]"). Montero MMBGUKS50PH001101: parachoque
+  6400HW060P en una llamada (≈12 s vs 6 s antes).
+- Por Telegram, ese parachoque: 104.9 s / 28 vueltas → **42.1 s / 11 vueltas** (≈59¢ → 25¢ equivalente).
+  678.33 → 915.75 PSQ. Una sola corrida: no generalizar.
+- Número suelto con conversación ya abierta: 26.7 s.
 
-**Pendiente, en este orden (probar cada uno con PROBAR_PIPELINE.bat antes del siguiente):**
-1. **Chrome dedicado para los workers** (Alejandro DIJO QUE SÍ): `MODO_REMOTO.bat` abre un Chrome aparte con
-   `--user-data-dir=C:\MasterPartesBot\chrome_trabajo --disable-background-timer-throttling
-   --disable-renderer-backgrounding --disable-backgrounding-occluded-windows` y las pestañas `#mpworker`.
-   Alejandro inicia sesión UNA vez en ese perfil (Partslink24, AVK, correo, Telegram web) e instala ahí
-   Tampermonkey + `masterpartes_worker.user.js` (y la extensión de Claude in Chrome si el agente la usa ahí;
-   verificar que `claude --chrome` se conecte a ese perfil, si no, decidir con él). Correr el .bat dos
-   veces con 10 min de diferencia: catálogo Skoda debe quedar < 30 s las dos.
-2. **Verificar AVK en la laptop**: Skoda debe dar parabrisas €229.74. Revisar clasificación genuino/alterno
-   (corrida anterior dio €300.87 "genuino" y €229.74 "alterno"; escritorio: €229.74 genuino, sin alterno):
-   mirar las ofertas en `avk_job` (Supabase, id ≥ 245: provider, calidad) y corregir `tools/avk_worker.js`.
-   OJO: el shell de la VM no llega a Supabase; usar la tool MCP `db_select` o la laptop.
-3. **AVK bulk en el worker**: hoy una página por número. Copiar el método de `avk_bookmarklets.html`
-   (modal "Bulk parts search": textarea con un número por línea → botón search → resultados en
-   `.bulk_single_item` / `.single_bulk_code` / `.item` `.column_provider` `.column_price_no_tax`). En la
-   pestaña de AVK (Cloudflare pasado) mirar con Claude in Chrome qué request hace el bulk (read_network_requests)
-   para hacerlo por fetch; si no, manejar el modal desde el worker. Genuino/alterno en bulk = por código de
-   proveedor (lista GENUINO del worker: VAG, PSA, BMW…), validar contra una búsqueda individual.
-   `avk_live.lookup_avk` mandar UN job con todos los números.
-4. **Catálogo por subasta**: una lectura por VIN para todas las piezas; láminas compartidas una sola vez;
-   al emparejar mandar solo las láminas relevantes (recortar texto → baja el 3.8 ¢). Partslink24 es una sola
-   sesión: secuencial.
-5. **Prueba de 20 piezas**: Alejandro elige una subasta ya cotizada en escritorio (con su resultado) →
-   correrla por el pipeline y comparar línea por línea (número, precio, ⚠). Medir tiempo y costo.
-6. **Vía ⚠ al agente**: las líneas ⚠ del pipeline van a `correr_agente` con el contexto ya resuelto (VIN,
-   vehículo, números hallados, solo las piezas ⚠), respuesta fusionada en una tabla.
-7. Después: worker tascaparts / oempartsonline (Ford US, Honda, GM, Mopar) y prender el carril
-   (`"pipeline": true`). SIPO por IMAP queda para Santiago únicamente (no para el escritorio).
+**Hecho, SIN PROBAR:**
+- Worker Partslink24: Mitsubishi es `mmc_parts` y sus resultados no traen MG/SG (parser agregado; respaldo
+  detrás de PartSouq). Probado solo con texto de muestra.
+- Cierre de pestañas del agente al terminar cada pedido (verificar que no se acumulen grupos en Chrome).
+- Captura de subasta por Telegram; carril sin IA `directo.py` con precios reales; aviso de flete AVK.
+- El carril liviano todavía responde con la tabla vieja.
+
+**Pendiente:**
+1. Alejandro: guardar la propuesta de cambio de la skill `masterpartes-cotizacion` (segunda entrada PartSouq).
+2. Probar lo de "sin probar".
+3. Velocidad (propuesto, no aprobado): una tool que devuelva precio PartSouq + costo puesto; proceso del
+   agente permanente que conserve pestañas y contexto.
+4. "parachoque delantero" también lee el diagrama trasero: afinar el mapeo.
+5. AVK: confirmar etiqueta genuino/alterno en `avk_job`.
+6. Resto del plan: import de pendientes (paso 1, Alejandro) y pasos 4–8.
 
 **Mañas del entorno:** `device_commit_files` a veces tarda en verse en la VM: verificar con grep. Git en la VM
-deja `.lock`: moverlos a `.git/stale-*` (borrar no está permitido sin pedir permiso). La VM no hace push:
-`PUBLICAR.bat`. Workers: `python tools/build_userscript.py` y reimportar en Tampermonkey (subir `@version`).
-409 en el bot = otra instancia: terminar python.exe / claude.exe. El shell de la VM no llega a Supabase.
-Sesiones de construcción cortas (misma cuota del plan).
+necesita permiso de borrado (si no, deja `.lock`). La VM no hace push: `PUBLICAR.bat`. Workers:
+`python tools/build_userscript.py`, subir `@version`, pegar en Tampermonkey y reabrir el Chrome de trabajo. 409 en
+el bot = otra instancia: terminar python.exe / claude.exe. El shell de la VM no llega a Supabase (usar
+`db_select`). Misma cuota del plan: sesiones de construcción cortas.

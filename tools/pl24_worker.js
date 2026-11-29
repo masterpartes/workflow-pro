@@ -52,13 +52,115 @@
     });
   }
 
+  // ── modo completo (solo lo pide el pipeline remoto): códigos PR y láminas sin recortar ──
+  var MAX_TERMINOS_C = 60, MAX_LAMINAS_C = 24, MAX_LAMINA_CHARS = 10000;
+
+  function leerPR(url) {               // abre la ficha del VIN, despliega "PR no." y devuelve los códigos
+    return new Promise(function (ok) {
+      var f = document.createElement("iframe");
+      f.style.cssText = "position:fixed;left:-3000px;top:0;width:1200px;height:900px;";
+      f.src = url;
+      var t0 = Date.now(), clic = false, previo = -1;
+      var iv = setInterval(function () {
+        var doc = null, t = "";
+        try { doc = f.contentDocument; t = doc && doc.body ? doc.body.innerText : ""; } catch (e) {}
+        if (!clic && /Vehicle data/.test(t)) {
+          var el = Array.prototype.filter.call(doc.querySelectorAll("*"), function (e) {
+            return e.children.length === 0 && e.textContent.trim() === "PR no.";
+          })[0];
+          if (el) { el.click(); clic = true; }
+        }
+        var codigos = [], re = /\n\s*([0-9A-Z]{3})\s*\n\s*Description\s*\n/g, m;
+        while ((m = re.exec(t))) codigos.push(m[1]);
+        if ((codigos.length && codigos.length === previo) || Date.now() - t0 > ESPERA_MS) {
+          clearInterval(iv); f.remove(); ok(codigos);
+        }
+        previo = codigos.length;
+      }, 800);
+      document.body.appendChild(f);
+    });
+  }
+
+  function compactar(t) {
+    return txt(t).split("\n").map(function (x) { return x.trim(); }).filter(function (x) {
+      return x && !/^(Part information|Pos\.|Part no\.|Description|Remark|Unit|Model)$/.test(x);
+    }).join("|");
+  }
+
+  async function leerCompleto(servicio, vin, base, terminos, out) {
+    var porTermino = [];
+    for (var k = 0; k < terminos.length; k++) {
+      var tq = String(terminos[k].en || terminos[k].desc || "").replace(/[^\w\s,\-]/g, " ").trim().slice(0, 60);
+      pintar("buscando " + (k + 1) + "/" + terminos.length + " " + tq);
+      latido();
+      var res = { desc: terminos[k].desc || tq, busqueda: tq, hits: [] }, ilus = [];
+      if (tq) {
+        try {
+          var t = await leer(base + "search?q=" + encodeURIComponent(tq) + "&lang=en&desktop=true",
+                             function (x) { return /Search:/.test(x) && (/Part no\./.test(x) || /No hits|no results/i.test(x)); });
+          res.hits = hits(t);
+        } catch (e) {
+          if (e.message === "pl24_sin_sesion") throw e;
+          res.error = e.message;
+        }
+        var pal = tq.toLowerCase().split(/[\s,]+/).filter(function (w) { return w.length > 2; });
+        res.hits.map(function (h, n) {
+          var d = h.descripcion.toLowerCase();
+          return { h: h, n: n, sc: pal.filter(function (w) { return d.indexOf(w) >= 0; }).length };
+        }).sort(function (a, b) { return b.sc - a.sc || a.n - b.n; }).forEach(function (x) {
+          var clave = x.h.ilustracion + "|" + x.h.mg;
+          if (x.h.ilustracion && ilus.indexOf(clave) < 0 && ilus.length < 2) ilus.push(clave);
+        });
+      }
+      res.hits = res.hits.slice(0, 8);
+      porTermino.push(ilus);
+      out.piezas.push(res);
+    }
+    var elegidas = [];                  // primero la mejor lámina de cada pieza, después las segundas
+    [0, 1].forEach(function (n) {
+      porTermino.forEach(function (l) { if (l[n] && elegidas.indexOf(l[n]) < 0) elegidas.push(l[n]); });
+    });
+    // las pedidas por número van primero; las ya leídas en rondas anteriores no se repiten
+    var d = out.pedido || {};
+    var pedidas = (d.laminas || []).filter(function (x) { return /^\d{3}-\d{3}$/.test(x); })
+      .map(function (x) { return x + "|" + x.charAt(0); });
+    var ya = (d.omitir || []).concat(pedidas.map(function (c) { return c.split("|")[0]; }));
+    elegidas = pedidas.concat(elegidas.filter(function (c) { return ya.indexOf(c.split("|")[0]) < 0; }));
+    delete out.pedido;
+    out.laminas_omitidas = elegidas.slice(MAX_LAMINAS_C).map(function (c) { return c.split("|")[0]; });
+    elegidas = elegidas.slice(0, MAX_LAMINAS_C);
+    for (var u = 0; u < elegidas.length; u++) {
+      var p = elegidas[u].split("|");
+      pintar("lámina " + (u + 1) + "/" + elegidas.length + " " + p[0]);
+      latido();
+      try {
+        var previo = -1;
+        var tl = await leer(urlLamina(servicio, vin, p[0], p[1]), function (x) {
+          var i = x.indexOf("Pos."), estable = x.length === previo;   // esperar a que deje de crecer
+          previo = x.length;
+          return estable && i >= 0 && /\b[0-9A-Z]{3} [0-9]{3} [0-9]{3}/.test(x.slice(i));
+        });
+        var i0 = tl.indexOf(p[0]), c = compactar(tl.slice(i0 >= 0 ? i0 : 0));
+        out.laminas.push({ ilustracion: p[0], texto: c.slice(0, MAX_LAMINA_CHARS), cortada: c.length > MAX_LAMINA_CHARS });
+      } catch (e) {
+        if (e.message === "pl24_sin_sesion") throw e;
+        out.laminas_omitidas.push(p[0]);
+      }
+    }
+    return out;
+  }
+
   function hits(t) {                    // bloques "Part no. / Description / MG / SG / Illustration"
     var i = t.indexOf("Search:"); if (i < 0) return [];
     var cuerpo = t.slice(i), fin = cuerpo.indexOf("\nMain group"); if (fin > 0) cuerpo = cuerpo.slice(0, fin);
     return cuerpo.split(/\nPart no\.\n/).slice(1).map(function (b) {
       var m = b.match(/^([^\n]+)\nDescription\n([\s\S]*?)\nMG\n(\w+)\nSG\n(\w+)(?:\nIllustration\n([^\n]+))?/);
-      return m ? { numero: m[1].trim(), descripcion: m[2].replace(/\s+/g, " ").trim(),
-                   mg: m[3], sg: m[4], ilustracion: (m[5] || "").trim() } : null;
+      if (m) return { numero: m[1].trim(), descripcion: m[2].replace(/\s+/g, " ").trim(),
+                      mg: m[3], sg: m[4], ilustracion: (m[5] || "").trim() };
+      // Mitsubishi (mmc_parts): sin MG/SG; la columna "Illustration" trae fechas o variante
+      var n = b.match(/^([^\n]+)\nDescription\n([^\n]+)(?:\nIllustration\n([^\n]*))?/);
+      return n && !/\nMG\n/.test(b) ? { numero: n[1].trim(), descripcion: n[2].replace(/\s+/g, " ").trim(),
+                      mg: "", sg: "", ilustracion: (n[3] || "").trim() } : null;
     }).filter(Boolean).slice(0, 15);
   }
 
@@ -75,12 +177,20 @@
     var servicio = String(d.servicio || "");
     if (!VIN_RE.test(vin)) throw new Error("vin_invalido");
     if (!SERV_RE.test(servicio)) throw new Error("servicio_invalido");
-    var terminos = (d.terminos || []).slice(0, 12);
+    var terminos = (d.terminos || []).slice(0, d.completo ? 60 : 12);
     var base = "/pl24-app/" + servicio + "/" + vin + "/0/";
     var vehiculo = await leer(base + "vehicle", function (t) { return /Vehicle data/.test(t) && /Main group/.test(t); });
     var iv = vehiculo.indexOf("Vehicle data"), fv = vehiculo.indexOf("Main group");
     var out = { fuente: "Partslink24", vin: vin, servicio: servicio,
                 vehiculo: txt(vehiculo.slice(iv, fv)).slice(0, 900), piezas: [] };
+    if (d.completo) {
+      out.completo = true;
+      out.version = 9;
+      out.laminas = [];
+      out.pedido = { laminas: d.laminas, omitir: d.omitir };
+      out.pr = d.sin_pr ? [] : await leerPR(base + "vehicle");
+      return leerCompleto(servicio, vin, base, terminos, out);
+    }
     var laminasLeidas = {};
     for (var k = 0; k < terminos.length; k++) {
       var tq = String(terminos[k].en || terminos[k].desc || "").replace(/[^\w\s,\-]/g, " ").trim().slice(0, 60);

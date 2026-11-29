@@ -34,7 +34,7 @@
   // Codigos de grupo de fabricante = pieza original. Los independientes (TYC,
   // DEPOT, AYFAR...) son alternos. Sin esto AVK entero se clasifica mal:
   // "PSA E" no dice "OEM" por ningun lado pero es Peugeot-Citroen original.
-  var GENUINO = ["PSA", "FCA", "VAG", "BMW", "MERCEDES", "VOLVO", "JLR", "OPEL",
+  var GENUINO = ["PSA", "FCA", "VAG", "SKODA", "AUDI", "VOLKSWAGEN", "SEAT", "BMW", "MERCEDES", "VOLVO", "JLR", "OPEL",
                  "FORD", "TOYOTA", "NISSAN", "HONDA", "HYUNDAI", "KIA", "RENAULT"];
 
   var head = {

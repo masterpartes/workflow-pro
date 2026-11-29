@@ -246,7 +246,7 @@
     }).filter(Boolean);
     if (!descs.length) throw new Error("sin_descripciones");
 
-    var r0 = await cargar("/en/search/all?q=" + encodeURIComponent(vin));
+    var r0 = await cargarBusqueda("/en/search/all?q=" + encodeURIComponent(vin));
     var grupos = parseGrupos(r0.doc, r0.url);
     if (!grupos.length) return procesarNuevo(vin, descs);     // catalogo rediseñado (nov-2026)
     var vehiculo = parseVehiculo(r0.doc, r0.url);
@@ -351,11 +351,13 @@
           var d = null;
           try { d = f.contentDocument; } catch (e) {}
           var listo = d && d.readyState === "complete" && !desafio(d) &&
-                      (d.querySelector(".search-product-card") || /search result/i.test(d.title || ""));
+                      (d.querySelector(".search-product-card, tr[data-catalogs-row-link], .catalogs-details-table, " +
+                                       "a.catalogs-unit-card, tr.catalogs-part, .part-catalog-browser, .part-catalog-page") ||
+                       /search result/i.test(d.title || ""));
           if (listo || Date.now() - t0 > ESPERA_CARGA_MS) {
             clearInterval(iv);
             var res = listo ? { doc: new DOMParser().parseFromString(d.documentElement.outerHTML, "text/html"),
-                                url: url } : null;
+                                url: f.contentWindow.location.href } : null;   // final, tras redirigir
             f.remove(); ok(res);
           }
         }, 300);
@@ -424,6 +426,57 @@
     });
   }
 
+  // Filas "Part does not apply to this vehicle configuration": traen PNC pero no numero.
+  function ocultas(doc) {
+    return Array.prototype.map.call(doc.querySelectorAll("tr"), function (tr) {
+      var c = Array.prototype.map.call(tr.children, txt);
+      for (var i = 0; i < c.length - 1; i++) if (/does not apply/i.test(c[i])) return c[i + 1];
+      return null;
+    }).filter(Boolean);
+  }
+
+  // Ruta del vehiculo de una entrada del VIN (la /select/... redirige).
+  async function rutaVehiculo(entrada) {
+    var rv = await cargarBusqueda(entrada.url);
+    var basePath = new URL(rv.url, location.origin).pathname;
+    if (!/\/vehicle\//.test(basePath)) {                     // fetch sin url final: armarla
+      basePath = entrada.url.replace("/select/", "/vehicle/").replace(/\/vin\/([^/]+)\/([^/]+)\/.*$/, "/vin/$1/$2/")
+        .replace(/\/select\/[^/]+\/vin\//, "/vin/");
+    }
+    return { doc: rv.doc, basePath: basePath };
+  }
+
+  // Un mismo VIN puede tener 2+ entradas en PartSouq y una oculta lo que otra muestra (29-nov:
+  // Montero Sport, cara del parachoque 6400HW060P). Busca en las otras el MISMO diagrama y devuelve
+  // solo las piezas cuyos PNC estaban ocultos. Nunca hace fallar el trabajo principal.
+  async function buscarOcultas(otras, cache, subNombre, uniNombre, pncs) {
+    var faltan = pncs.slice(), halladas = [];
+    for (var e = 0; e < Math.min(otras.length, 2) && faltan.length; e++) {
+      try {
+        if (!cache[otras[e].url]) {
+          var rv = await rutaVehiculo(otras[e]);
+          cache[otras[e].url] = subgrupos(rv.doc, rv.basePath);
+        }
+        var sg = cache[otras[e].url].filter(function (x) { return norm(x.nombre) === norm(subNombre); })[0];
+        if (!sg) continue;
+        var us = unidades((await cargarBusqueda(sg.url)).doc);
+        var mismas = us.filter(function (x) { return norm(x.nombre) === norm(uniNombre); });
+        us = (mismas.length ? mismas : us).slice(0, MAX_UNIDADES);
+        for (var u = 0; u < us.length && faltan.length; u++) {
+          var ps = piezasNuevas((await cargarBusqueda(us[u].url)).doc)
+            .filter(function (p) { return faltan.indexOf(p.callout) >= 0; });
+          if (!ps.length) continue;
+          ps.forEach(function (p) {
+            p.aplicabilidad = ["PNC " + p.callout, p.aplicabilidad].filter(Boolean).join(" ");
+          });
+          halladas.push({ entrada: otras[e].modelo, nombre: us[u].nombre, piezas: ps });
+          faltan = faltan.filter(function (n) { return !ps.some(function (p) { return p.callout === n; }); });
+        }
+      } catch (err) { console.warn("[catalog] otra entrada del VIN:", err); }
+    }
+    return { halladas: halladas, faltan: faltan };
+  }
+
   function puntajeNombre(nombre, m) {
     var n = norm(nombre), s = 0;
     m.en.forEach(function (t, i) { if (n.indexOf(t) >= 0) s += (m.en.length - i) * 2; });
@@ -436,18 +489,14 @@
     var r0 = await cargarBusqueda("/en/search/all?q=" + encodeURIComponent(vin));
     var entradas = entradasVin(r0.doc, location.origin + "/");
     if (!entradas.length) throw new Error("vin_sin_catalogo");
-    var rv = await cargarBusqueda(entradas[0].url);            // la /select/... redirige al vehiculo
-    var basePath = new URL(rv.url, location.origin).pathname;
-    if (!/\/vehicle\//.test(basePath)) {                     // fetch sin url final: armarla
-      basePath = entradas[0].url.replace("/select/", "/vehicle/").replace(/\/vin\/([^/]+)\/([^/]+)\/.*$/, "/vin/$1/$2/")
-        .replace(/\/select\/[^/]+\/vin\//, "/vin/");
-    }
+    var rv = await rutaVehiculo(entradas[0]);
+    var basePath = rv.basePath;
     var subs = subgrupos(rv.doc, basePath);
     if (!subs.length) throw new Error("vin_sin_catalogo");
     var vehiculo = vehiculoNuevo(rv.doc);
     vehiculo.otras_entradas = entradas.slice(1).map(function (e) { return e.modelo; });
 
-    var diagramas = [], idxPorUrl = {}, pedidos = [];
+    var diagramas = [], idxPorUrl = {}, extrasPorUrl = {}, cacheOtras = {}, pedidos = [];
     for (var i = 0; i < descs.length; i++) {
       var m = mapear(descs[i]);
       if (!m) { pedidos.push({ descripcion: descs[i], estado: "sin_mapa", diagramas: [] }); continue; }
@@ -463,9 +512,22 @@
           if (idxPorUrl[us[u].url] == null) {
             var rd = await cargarBusqueda(us[u].url);
             idxPorUrl[us[u].url] = diagramas.length;
-            diagramas.push({ grupo: cand[c].sg.nombre, nombre: us[u].nombre, piezas: piezasNuevas(rd.doc) });
+            var diag = { grupo: cand[c].sg.nombre, nombre: us[u].nombre, piezas: piezasNuevas(rd.doc) };
+            diagramas.push(diag);
+            extrasPorUrl[us[u].url] = [];
+            var pncs = ocultas(rd.doc);
+            if (pncs.length) {
+              var r = await buscarOcultas(entradas.slice(1), cacheOtras, cand[c].sg.nombre, us[u].nombre, pncs);
+              for (var h = 0; h < r.halladas.length; h++) {
+                extrasPorUrl[us[u].url].push(diagramas.length);
+                diagramas.push({ grupo: cand[c].sg.nombre, piezas: r.halladas[h].piezas,
+                  nombre: r.halladas[h].nombre + " [OTRA ENTRADA PartSouq: " + r.halladas[h].entrada + " - ocultas en la 1ra]" });
+              }
+              if (r.faltan.length) diag.nombre += " [PNC sin numero (does not apply): " + r.faltan.join(", ") + "]";
+            }
           }
           idxs.push(idxPorUrl[us[u].url]);
+          extrasPorUrl[us[u].url].forEach(function (x) { idxs.push(x); });
         }
       }
       pedidos.push({ descripcion: descs[i], estado: idxs.length ? "ok" : "sin_diagrama", diagramas: idxs });
@@ -480,7 +542,8 @@
     window.__catalogParsers = { parseGrupos: parseGrupos, parseTarjetas: parseTarjetas,
       parsePiezas: parsePiezas, parseVehiculo: parseVehiculo, siguiente: siguiente,
       parsePrecios: parsePrecios, procesarPrecios: procesarPrecios, procesarNuevo: procesarNuevo,
-      entradasVin: entradasVin, subgrupos: subgrupos, unidades: unidades, piezasNuevas: piezasNuevas,
+      entradasVin: entradasVin, ocultas: ocultas,
+      buscarOcultas: buscarOcultas, subgrupos: subgrupos, unidades: unidades, piezasNuevas: piezasNuevas,
       mapear: mapear, puntaje: puntaje, procesar: procesar };
     return;
   }
