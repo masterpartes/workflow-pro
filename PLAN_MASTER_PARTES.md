@@ -33,17 +33,23 @@ Liberar a Alejandro (trabaja en oficina; Master Partes solo temprano y de noche)
 ## Pasos
 | # | Paso | Estado |
 |---|---|---|
-| 0 | Limpieza: commit, 009, retirar legado, rotar Inpart | parcial (010 hecho; 009 sin aplicar; legado y rotación pendientes) |
-| 1 | Tabla única + página Líneas + vistas + import pendientes | código y base LISTOS; **import pendiente (Alejandro)** |
+| 0 | Limpieza: commit, 009, retirar legado, rotar Inpart | parcial (009 y 010 aplicadas; legado y rotación pendientes) |
+| 1 | Tabla única + página Líneas + vistas + import pendientes | **Inpart + SIPO cargados 29-nov (31 pedidos, 83 partes); faltan pedidos manuales (Alejandro)** |
 | 2 | Agente de Santiago (29-nov: agente completo, pipeline abandonado): carpeta `C:\MasterPartesBot\agente`, carril en el relay, cola, imagen cliente | **FUNCIONA y probado 29-nov** (mejorar velocidad y precisión más adelante) |
 | 3 | Workers: userscript con AVK + PartSouq catálogo + PartSouq precio/stock/peso + Partslink24; latidos y alertas | instalado (v12); PartSouq y AVK probados; Mitsubishi en Partslink24 sin probar |
 | 4 | Guardar líneas de cotización (de Alejandro y de Santiago) + precio ofertado/adjudicado | pendiente |
 | 5 | Adjudicación por captura → filas de pedido; despacho Panatlantic (tabla + Word facturas) | pendiente |
 | 6 | Alertas a Santiago por Telegram (atrasados, problema, llegó sin destino) — sin IA | pendiente |
 | 7 | Margen: export para el agente contable | pendiente (vista `v_margen_mes` ya existe) |
-| 8 | Seguridad: login dashboard, service_role solo en MCP | pendiente |
+| 8 | Seguridad: login dashboard, service_role solo en MCP | **HECHO 29-nov** (011_seguridad.sql) |
 
 ## Estado (actualizar)
+
+- 29-nov, sesión A: login en el dashboard y base cerrada a la clave pública (011_seguridad.sql, aplicada).
+  Líneas agrupada por pedido. Cargados Inpart (oct-nov) y SIPO (desde PBL-9827): 31 pedidos, 83 partes,
+  venta 16.119,10 sin IVA, verificado en v_linea. Carga: `Claude outputs\CARGA_PEDIDOS_2026-11-29.sql`.
+  Sin costo, proveedor ni tracking. NO se cargó IMPORTAR_PENDIENTES.xlsx. Falta: pedidos manuales;
+  recién ahí dejar de llenar los Excel viejos. La migración de cotizaciones pasa a ser 012.
 - 25-nov: migración 010 aplicada; Líneas publicada (Vercel); `IMPORTAR_PENDIENTES.xlsx` en
   `workflow-pro\Claude outputs\` para revisar y pegar. `render_presupuesto` en el MCP.
   Relay con carril agente (`telegram_relay.py`, backup `.bak-2026-11-25`).
@@ -128,7 +134,7 @@ falla). Listo cuando: `v_linea` muestra los pendientes y el conteo coincide con 
 PROVINCIAS / FACTURAS POR COBRAR. Desde ahí, esos Excel dejan de llenarse.
 
 **Paso 4 — Guardar cotizaciones (de Alejandro y de Santiago).**
-Migración `011_cotizaciones.sql`: `cotizacion` (ref, fecha, origen Alejandro/Santiago, cliente, tier, clave SIPO,
+Migración `012_cotizaciones.sql`: `cotizacion` (ref, fecha, origen Alejandro/Santiago, cliente, tier, clave SIPO,
 cierre, vehículo, VIN) + `cotizacion_linea` (número, descripción, cant, fuente, FOB, costo Quito, sugerido,
 precio_ofertado, adjudicado, precio_adjudicado). `shared/cotizacion.guardar` (lo llama `quote_list`) escribe
 también en Supabase → Santiago queda cubierto sin tocar nada más. Escritorio: el lote SIPO sale en Excel y no

@@ -49,7 +49,7 @@ screenshot with 2 parts 89 s; closed auction 6 s.
   files. From then on, those Excel files stop being filled.
 
 ### Session B — Save quotes (step 4)
-- Migration `011_cotizaciones.sql`: `cotizacion` (ref, date, source Alejandro/Santiago, client, tier,
+- Migration `012_cotizaciones.sql`: `cotizacion` (ref, date, source Alejandro/Santiago, client, tier,
   SIPO clave, close time, vehicle, VIN) + `cotizacion_linea` (number, description, qty, source, FOB,
   Quito cost, suggested, bid price, awarded, awarded price). RLS policy + GRANT on both.
 - `tools/shared/cotizacion.guardar` (called by `quote_list`) also writes to Supabase → Santiago's
