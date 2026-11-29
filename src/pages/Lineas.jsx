@@ -1,5 +1,6 @@
 // Lineas.jsx — una fila por parte, editable como una planilla.
 // Reemplaza DESPACHO, PROVINCIAS y FACTURAS POR COBRAR (migración 010).
+// Las partes van agrupadas por pedido; cada grupo se abre y se cierra.
 // Teclado: flechas, Shift+flechas (selección), Enter/F2 editar, Tab, Esc,
 // Supr (borrar), Ctrl+Enter (aplicar a toda la selección), Ctrl+C / Ctrl+V
 // (pegar desde Excel; lo que pasa del final crea filas nuevas).
@@ -89,6 +90,32 @@ function coerce(t, v) {
 const show = (t, v) => (v === null || v === undefined ? "" :
   t === "num" ? (Math.round(Number(v) * 100) / 100).toString() : String(v));
 
+// Agrupa las filas por pedido. Los pedidos que vencen antes van primero.
+const claveGrupo = (r) => r.pedido_id || "sin-pedido";
+function agrupar(filas) {
+  const m = new Map();
+  for (const r of filas) {
+    const id = claveGrupo(r);
+    if (!m.has(id)) m.set(id, { id, filas: [] });
+    m.get(id).filas.push(r);
+  }
+  const grupos = [...m.values()].map((g) => {
+    const f = g.filas[0];
+    const estados = [...new Set(g.filas.map((r) => r.estado))];
+    return { ...g,
+      nombre: g.id === "sin-pedido" ? "Sin pedido" : f.numero_pedido || "Pedido sin nombre",
+      cliente: g.id === "sin-pedido" ? "" : f.cliente,
+      placa: g.id === "sin-pedido" ? "" : f.placa,
+      estado: estados.length === 1 ? estados[0] : "mixto",
+      vence: g.filas.map((r) => r.vence).filter(Boolean).sort()[0] || "",
+      venta: g.filas.reduce((t, r) => t + (Number(r.venta_total) || 0), 0),
+      atrasado: g.filas.some((r) => r.atrasado),
+      problema: g.filas.some((r) => r.problema) };
+  });
+  return grupos.sort((a, b) => (a.vence || "9999").localeCompare(b.vence || "9999")
+    || a.nombre.localeCompare(b.nombre));
+}
+
 export default function Lineas() {
   const [rows, setRows] = useState([]);
   const [vista, setVista] = useState("abiertas");
@@ -99,6 +126,7 @@ export default function Lineas() {
   const empezar = (value, r = sel.r, c = sel.c) => { editRef.current = { r, c }; setEdit({ value, r, c }); };
   const cancelar = () => { editRef.current = null; setEdit(null); box.current?.focus(); };
   const [msg, setMsg] = useState("");
+  const [abiertos, setAbiertos] = useState(() => new Set());   // pedidos desplegados
   const box = useRef(null);
 
   const cargar = useCallback(async () => {
@@ -111,10 +139,20 @@ export default function Lineas() {
 
   const v = VISTAS.find((x) => x.id === vista);
   const cols = useMemo(() => (v.cols ? v.cols.map((k) => COLS.find((c) => c.k === k)) : COLS), [v]);
-  const vis = useMemo(() => {
+  const filtradas = useMemo(() => {
     const qq = q.trim().toLowerCase();
-    return rows.filter(v.f).filter((r) => !qq || cols.some((c) => String(r[c.k] ?? "").toLowerCase().includes(qq)));
+    return rows.filter(v.f).filter((r) => !qq || [...cols.map((c) => r[c.k]), r.numero_pedido, r.cliente, r.placa]
+      .some((x) => String(x ?? "").toLowerCase().includes(qq)));
   }, [rows, v, q, cols]);
+  const grupos = useMemo(() => agrupar(filtradas), [filtradas]);
+  const buscando = q.trim() !== "";                             // al buscar se abre todo
+  const estaAbierto = useCallback((id) => buscando || abiertos.has(id), [buscando, abiertos]);
+  // vis = solo las filas desplegadas: sobre ellas trabajan teclado, copiar y pegar
+  const vis = useMemo(() => grupos.flatMap((g) => (estaAbierto(g.id) ? g.filas : [])), [grupos, estaAbierto]);
+  const alternar = (id) => {
+    setAbiertos((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+    setSel({ r: 0, c: 0, r2: 0, c2: 0 });
+  };
 
   const rect = { r1: Math.min(sel.r, sel.r2), r2: Math.max(sel.r, sel.r2),
                  c1: Math.min(sel.c, sel.c2), c2: Math.max(sel.c, sel.c2) };
@@ -154,6 +192,7 @@ export default function Lineas() {
         const row = p.row || { cantidad: 1 };
         if (!p.row) {
           const pid = (Object.keys(p.order).length) ? await pedidoPara(row, p.order) : null;
+          setAbiertos((prev) => new Set(prev).add(pid || "sin-pedido"));
           const { error } = await supabase.from("OrderItem").insert({
             producto_nombre: p.item.producto_nombre || "(sin nombre)", estado: "adjudicado",
             cantidad: 1, ...p.item, pedido_id: pid });
@@ -254,8 +293,8 @@ export default function Lineas() {
 
   function copiarVista() {
     const txt = [cols.map((c) => c.l).join("\t"),
-      ...vis.map((r) => cols.map((c) => show(c.t, r[c.k])).join("\t"))].join("\n");
-    navigator.clipboard.writeText(txt).then(() => setMsg(`${vis.length} filas copiadas (pegar en Excel)`));
+      ...grupos.flatMap((g) => g.filas).map((r) => cols.map((c) => show(c.t, r[c.k])).join("\t"))].join("\n");
+    navigator.clipboard.writeText(txt).then(() => setMsg(`${filtradas.length} filas copiadas (pegar en Excel)`));
   }
 
   // suma de la selección, como la barra de estado de Excel
@@ -276,6 +315,10 @@ export default function Lineas() {
         <button onClick={copiarVista} className="px-3 py-1 rounded text-sm border bg-white">Copiar vista</button>
         <button onClick={() => { setSel({ r: vis.length, c: 0, r2: vis.length, c2: 0 }); box.current?.focus(); }}
           className="px-3 py-1 rounded text-sm border bg-white">+ Pegar filas nuevas</button>
+        <button onClick={() => { setAbiertos(new Set(grupos.map((g) => g.id))); setSel({ r: 0, c: 0, r2: 0, c2: 0 }); }}
+          className="px-3 py-1 rounded text-sm border bg-white">Abrir todo</button>
+        <button onClick={() => { setAbiertos(new Set()); setSel({ r: 0, c: 0, r2: 0, c2: 0 }); }}
+          className="px-3 py-1 rounded text-sm border bg-white">Cerrar todo</button>
         <span className="text-xs text-slate-500 ml-auto">
           {nums > 1 ? `Suma ${Math.round(suma * 100) / 100} · ` : ""}{msg}
         </span>
@@ -292,7 +335,8 @@ export default function Lineas() {
             </tr>
           </thead>
           <tbody>
-            {[...vis, null].map((row, r) => (
+            {(() => {
+              const fila = (row, r) => (
               <tr key={row ? row.id : "nueva"}
                 className={!row ? "" : row.problema ? "bg-orange-50" : row.atrasado ? "bg-red-50" : ""}>
                 <td className="border px-1 text-slate-400 text-right">{row ? r + 1 : "+"}</td>
@@ -328,7 +372,33 @@ export default function Lineas() {
                       ) : row ? show(c.t, row[c.k]) : ""}
                     </td>);
                 })}
-              </tr>))}
+              </tr>);
+              let r = 0;
+              const salida = [];
+              for (const g of grupos) {
+                const abierto = estaAbierto(g.id);
+                salida.push(
+                  <tr key={`g-${g.id}`} onClick={() => !buscando && alternar(g.id)}
+                    className={`cursor-pointer select-none font-medium border-b
+                      ${g.problema ? "bg-orange-100" : g.atrasado ? "bg-red-100" : "bg-slate-50"}`}>
+                    <td className="border text-center">{abierto ? "▾" : "▸"}</td>
+                    <td className="border px-1 py-1" colSpan={cols.length}>
+                      <div className="sticky left-10 flex gap-4 w-max">
+                        <span className="w-72 truncate">{g.nombre}</span>
+                        <span className="w-24 truncate">{g.cliente}</span>
+                        <span className="w-20">{g.placa}</span>
+                        <span className="w-16">{g.filas.length} {g.filas.length === 1 ? "parte" : "partes"}</span>
+                        <span className="w-28">{g.estado}</span>
+                        <span className="w-32">{g.vence ? `vence ${g.vence}` : ""}</span>
+                        <span className="w-20 text-right">{g.venta ? `$${show("num", g.venta)}` : ""}</span>
+                      </div>
+                    </td>
+                  </tr>);
+                if (abierto) for (const row of g.filas) salida.push(fila(row, r++));
+              }
+              salida.push(fila(null, r));
+              return salida;
+            })()}
           </tbody>
         </table>
       </div>
