@@ -39,7 +39,7 @@ input for the operations work (adopted below with Alejandro's decisions).
 
 ### Session D — Operations for Santiago in Telegram + data gaps (≈90 min)
 **Status 29-nov evening: code written and tested on a simulated base; NOT yet tested live.** Pending
-(Alejandro): paste `supabase/migrations/012_atrasado.sql`; restart the Claude app (quit from tray) and
+(Alejandro): 012 applied and verified (29-nov); restart the Claude app (quit from tray) and
 MODO_REMOTO; run the "Done when" tests by Telegram; `PUBLICAR.bat`. Added: weekly digest
 (`relay/resumen.py`, Mondays 08:00 Quito, `/resumen` on demand); `MP_USUARIO=Santiago` lock in
 `shared/ops.py`; undo refuses if a field changed later; delivery no longer marks cancelled lines.
