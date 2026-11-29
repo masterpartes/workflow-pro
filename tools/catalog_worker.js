@@ -488,8 +488,13 @@
   async function procesarNuevo(vin, descs) {
     var r0 = await cargarBusqueda("/en/search/all?q=" + encodeURIComponent(vin));
     var entradas = entradasVin(r0.doc, location.origin + "/");
-    if (!entradas.length) throw new Error("vin_sin_catalogo");
-    var rv = await rutaVehiculo(entradas[0]);
+    var rv;
+    if (entradas.length) rv = await rutaVehiculo(entradas[0]);
+    else {                       // con un solo catalogo PartSouq salta directo al vehiculo (29-nov, RAV4)
+      var directo = new URL(r0.url, location.origin).pathname;
+      if (!/\/vehicle\//.test(directo)) throw new Error("vin_sin_catalogo");
+      rv = { doc: r0.doc, basePath: directo };
+    }
     var basePath = rv.basePath;
     var subs = subgrupos(rv.doc, basePath);
     if (!subs.length) throw new Error("vin_sin_catalogo");

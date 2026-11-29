@@ -188,7 +188,9 @@ async def search_part(part_number: str, descripcion: str = "", brand: str = "") 
             # Fire primary call + optional brand-filtered genuine call concurrently
             calls = [client.get(EBAY_BROWSE_URL, params=base_params, headers=headers)]
             if genuine_brand:
-                # aspect_filter=Brand:Ford must have a raw (unencoded) colon.
+                # El valor va ENTRE LLAVES (Brand:{Ford}): sin ellas eBay ignora el filtro y
+                # todo lo devuelto quedaba como "genuino" (29-nov, radiador 1640028560).
+                # aspect_filter=Brand:{Ford} must have a raw (unencoded) colon.
                 # httpx URL-encodes colons in param values (%3A), which eBay
                 # silently ignores. Build the URL manually to keep it raw.
                 import urllib.parse as _up
@@ -201,7 +203,7 @@ async def search_part(part_number: str, descripcion: str = "", brand: str = "") 
                 # Brand aspect set. This was why "genuine" was always empty.
                 g_url = (
                     f"{EBAY_BROWSE_URL}?{_base_qs}"
-                    f"&aspect_filter=categoryId:{AUTO_PARTS_CATEGORY},Brand:{genuine_brand}"
+                    f"&aspect_filter=categoryId:{AUTO_PARTS_CATEGORY},Brand:{{{genuine_brand}}}"
                 )
                 calls.append(client.get(g_url, headers=headers))
             responses = await asyncio.gather(*calls, return_exceptions=True)
