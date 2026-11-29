@@ -101,7 +101,72 @@ Liberar a Alejandro (trabaja en oficina; Master Partes solo temprano y de noche)
 - `PUBLICAR.bat` (push → Vercel; el push solo funciona desde la laptop)
 
 
-## PRÓXIMA SESIÓN — empezar acá (reescrito 29-nov, cierre de la mañana)
+## PRÓXIMA SESIÓN — empezar acá (handout 29-nov, después del bot)
+
+### Dónde estamos contra el plan original (25-nov)
+| Objetivo | Estado |
+|---|---|
+| 1. Santiago cotiza solo mientras Alejandro no está | **HECHO** (paso 2 + 3): Telegram → agente con las mismas skills, tools y workers. "Por ahora funciona". |
+| 2. Un solo registro por parte (reemplaza DESPACHO / PROVINCIAS / FACTURAS POR COBRAR) | base y página Líneas listas; **faltan import (paso 1), cotizaciones (4) y adjudicación/despacho (5)** |
+| 3. Costo / facturado / margen bruto | vista `v_margen_mes` existe; **falta export (7)** |
+Pendientes chicos del paso 0: aplicar `009_envio_clase.sql`, retirar legado, rotar credenciales de Inpart.
+
+### Reglas (no reabrir)
+- **NO construir un proceso paralelo para cotizar en remoto.** El pipeline (`relay\pipeline.py`, `ia_min.py`,
+  `PROBAR_PIPELINE.bat`) queda apagado. Velocidad/precisión del bot: más adelante, dentro del agente.
+- **No tocar la skill `masterpartes-cotizacion` ni el proceso de escritorio** sin mostrar el cambio exacto y
+  esperar el OK de Alejandro.
+- Una sesión por paso; Sonnet; al terminar cada paso: probar, actualizar la tabla "Pasos" y "Estado", commit.
+
+### Orden (acordado en el handout; Alejandro puede cambiarlo al empezar)
+**Paso 1 — Import de pendientes (desbloquea todo lo demás).**
+`workflow-pro\Claude outputs\IMPORTAR_PENDIENTES.xlsx` → Alejandro lo revisa (15–20 min, con la sesión al lado
+para dudas) → se carga en Supabase (pegar en la página Líneas, o insertarlo la sesión por la tool MCP si la grilla
+falla). Listo cuando: `v_linea` muestra los pendientes y el conteo coincide con lo pendiente de DESPACHO /
+PROVINCIAS / FACTURAS POR COBRAR. Desde ahí, esos Excel dejan de llenarse.
+
+**Paso 4 — Guardar cotizaciones (de Alejandro y de Santiago).**
+Migración `011_cotizaciones.sql`: `cotizacion` (ref, fecha, origen Alejandro/Santiago, cliente, tier, clave SIPO,
+cierre, vehículo, VIN) + `cotizacion_linea` (número, descripción, cant, fuente, FOB, costo Quito, sugerido,
+precio_ofertado, adjudicado, precio_adjudicado). `shared/cotizacion.guardar` (lo llama `quote_list`) escribe
+también en Supabase → Santiago queda cubierto sin tocar nada más. Escritorio: el lote SIPO sale en Excel y no
+siempre pasa por `quote_list` → tool `guardar_cotizacion` + 1 línea al final de la skill (MOSTRAR el diff y
+esperar OK). Precio ofertado: "ofertado <clave/ref> 1:250 2:80" por el carril sin IA (`directo.py`) o editado en
+Líneas. Listo cuando: una cotización de Santiago y un lote de escritorio aparecen con sus líneas.
+
+**Paso 5 — Adjudicación y despacho.**
+(a) Captura de adjudicación → tool `adjudicar` (vista previa + "sí", como `record_delivery`): busca la
+cotización por clave/ref y crea `Order` + `OrderItem` estado `adjudicado` con precio adjudicado y vence = 20 días
+hábiles (o lo que diga la aseguradora). (b) Panatlantic: captura de la tabla de despacho + Word de facturas de
+proveedor → actualiza estado (`despachado`), WR / tracking y costo real por línea. Probar con una adjudicación y
+un despacho reales ya pasados. Listo cuando: una adjudicación real termina como líneas en Líneas y un despacho
+real las mueve de estado.
+
+**Paso 6 — Alertas a Santiago (sin IA).** El relay consulta `v_alertas` a horas fijas (ej. 08:00 y 17:00 Quito) y
+manda por Telegram: atrasados, problema, llegó sin destino. No repetir la misma alerta (guardar ids avisados).
+Listo cuando: una fila de prueba genera una sola alerta.
+
+**Paso 7 — Margen.** Tool `exportar_margen(mes)` + `/margen 2026-11` por Telegram → xlsx de `v_margen_mes`
+(costo, facturado, margen) para el agente contable. Listo cuando: el total cuadra con Líneas.
+
+**Paso 8 — Seguridad.** Login obligatorio en el dashboard (hay `AuthContext`: verificar que bloquee); RLS: la
+anon key (va en el userscript) solo lee/escribe las tablas de trabajos de los workers; `service_role` solo en el
+`.env` del MCP; rotar Inpart (estaba en texto plano en `SESSION_SUMMARY.md`). ⚠ Líneas está publicada en Vercel:
+si hoy se ve sin login, **subir este paso al primer lugar**.
+
+### Bot de Telegram: pendientes (no ahora; ver detalle abajo)
+Velocidad (tool precio PartSouq + costo; agente permanente), Mitsubishi en Partslink24 sin probar, fotos de
+entrega/gasto sin probar, carril liviano con tabla vieja, "parachoque delantero" lee también el trasero, AVK
+etiqueta genuino/alterno, versionar `C:\MasterPartesBot` en git sin secretos ni perfil de Chrome.
+
+### Cómo arrancar cada sesión
+1. App de escritorio → conversación nueva → **Sonnet** → carpetas `workflow-pro` y `C:\MasterPartesBot` conectadas.
+2. Pedir permiso de borrado para `workflow-pro` si va a haber commits (si no, git deja `.lock`).
+3. Escribir: *"Lee PLAN_MASTER_PARTES.md en workflow-pro, sección PRÓXIMA SESIÓN, y hacé el paso N. Hablame en
+   inglés."*
+4. Al terminar: probar, actualizar "Pasos" y "Estado", commit, `PUBLICAR.bat`.
+
+## Bot de Telegram — cierre 29-nov (referencia)
 
 ### REGLA: NO construir un proceso paralelo para cotizar en remoto
 Decisión de Alejandro (29-nov), no reabrir: **Telegram llama al AGENTE, que cotiza igual que Alejandro desde la
