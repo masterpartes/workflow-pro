@@ -33,8 +33,8 @@ Liberar a Alejandro (trabaja en oficina; Master Partes solo temprano y de noche)
 |---|---|---|
 | 0 | Limpieza: commit, 009, retirar legado, rotar Inpart | parcial (010 hecho; 009 sin aplicar; legado y rotación pendientes) |
 | 1 | Tabla única + página Líneas + vistas + import pendientes | código y base LISTOS; **import pendiente (Alejandro)** |
-| 2 | Agente de Santiago (29-nov: agente completo, pipeline abandonado): carpeta `C:\MasterPartesBot\agente`, carril en el relay, cola, imagen cliente | funciona por Telegram; faltan pruebas (ver PRÓXIMA SESIÓN) |
-| 3 | Workers: userscript con AVK + PartSouq catálogo + PartSouq precio/stock/peso + Partslink24; latidos y alertas | instalado (v11); PartSouq probado; Mitsubishi en Partslink24 sin probar |
+| 2 | Agente de Santiago (29-nov: agente completo, pipeline abandonado): carpeta `C:\MasterPartesBot\agente`, carril en el relay, cola, imagen cliente | **FUNCIONA y probado 29-nov** (mejorar velocidad y precisión más adelante) |
+| 3 | Workers: userscript con AVK + PartSouq catálogo + PartSouq precio/stock/peso + Partslink24; latidos y alertas | instalado (v12); PartSouq y AVK probados; Mitsubishi en Partslink24 sin probar |
 | 4 | Guardar líneas de cotización (de Alejandro y de Santiago) + precio ofertado/adjudicado | pendiente |
 | 5 | Adjudicación por captura → filas de pedido; despacho Panatlantic (tabla + Word facturas) | pendiente |
 | 6 | Alertas a Santiago por Telegram (atrasados, problema, llegó sin destino) — sin IA | pendiente |
@@ -90,6 +90,8 @@ Liberar a Alejandro (trabaja en oficina; Master Partes solo temprano y de noche)
 - 28-nov: verificado: 0 líneas importadas; el agente nunca corrió (no hay `agente\historial`);
   bot sin uso desde 18-oct; workers AVK/catálogo sin latido desde 28/29-oct.
 - 29-nov: se abandona el pipeline; Telegram usa el agente. PartSouq lee la 2ª entrada del VIN (v11).
+- 29-nov mañana: agente por Telegram probado de punta a punta (ver PRÓXIMA SESIÓN). Alejandro: "por ahora
+  funciona"; sigue con el próximo paso del plan en OTRA sesión.
 
 ## Archivos clave
 - `workflow-pro\supabase\migrations\010_lineas.sql`, `src\pages\Lineas.jsx`
@@ -99,50 +101,61 @@ Liberar a Alejandro (trabaja en oficina; Master Partes solo temprano y de noche)
 - `PUBLICAR.bat` (push → Vercel; el push solo funciona desde la laptop)
 
 
-## PRÓXIMA SESIÓN — empezar acá (reescrito 29-nov 09:00 Budapest)
+## PRÓXIMA SESIÓN — empezar acá (reescrito 29-nov, cierre de la mañana)
 
-**Decisión (29-nov, Alejandro):** Telegram llama al AGENTE, igual que Alejandro desde la app de escritorio. Se
-abandona el pipeline remoto paralelo (`relay\pipeline.py`, `ia_min.py`): era ineficiente y cotizaba mucho peor
-que el proceso existente. Queda apagado (sin `"pipeline": true`); no seguir construyéndolo. Con esto se anulan
-la comparación escritorio/pipeline y los pendientes del pipeline de la versión anterior de esta sección.
-Esto sigue siendo solo parte del paso 2 (y workers del 3): la tabla "Pasos" 0–8 no cambia.
+### REGLA: NO construir un proceso paralelo para cotizar en remoto
+Decisión de Alejandro (29-nov), no reabrir: **Telegram llama al AGENTE, que cotiza igual que Alejandro desde la
+app de escritorio** (mismas skills, mismas tools, mismos workers). El pipeline propio (`relay\pipeline.py`,
+`ia_min.py`, `PROBAR_PIPELINE.bat`) era ineficiente y cotizaba mucho peor: queda apagado y no se sigue. La
+velocidad y la precisión se mejoran DENTRO de este camino (workers, tools, reglas del agente), más adelante.
 
-**Cómo cotiza Santiago:** un pedido a la vez (número, "pieza + VIN" o captura de una subasta; lotes no).
-Respuesta corta de teléfono: GEN y ALT, costo puesto en Quito -> precio sugerido. AVK siempre marcado ⚠ (flete
-Vilnius→Miami incierto). El nombre de la pieza lo averigua el agente. No dañar el proceso de escritorio; todo
-cambio a una skill = mostrar el diff y esperar el OK.
+### Qué sigue
+El bot **funciona por ahora**. Alejandro quiere pasar al **próximo paso de la construcción** (tabla "Pasos"
+arriba): preguntarle cuál antes de empezar; no reordenar sin su acuerdo. Del paso 1 sigue pendiente el import
+(Alejandro); los pasos 4–8 no se empezaron.
 
-**Montaje:** `MODO_REMOTO.bat` abre Chrome de trabajo (perfil `chrome_trabajo`, sin Gmail): Telegram web,
-PartSouq/AVK/Partslink24 `#mpworker`, oempartsonline.com, mbpartsgiant. Agente en `C:\MasterPartesBot\agente`
-(CLAUDE.md, copia de las skills), conversación persistente en el relay (`--resume`; se reinicia por día, cada 15
-pedidos, `/nuevo` o error). `C:\MasterPartesBot` NO está en git; respaldos en `_respaldo-2026-11-29`.
+### Qué se hizo el 29-nov
+- **Montaje:** `MODO_REMOTO.bat` abre un Chrome de trabajo aparte (perfil `chrome_trabajo`, sin Gmail): Telegram
+  web, PartSouq / AVK / Partslink24 `#mpworker`, oempartsonline.com, mbpartsgiant. El agente cierra las pestañas
+  que abre. La ventana del bot ya no imprime las llamadas HTTP (`MP_VERBOSE=1` para verlas).
+- **Agente** (`C:\MasterPartesBot\agente`): CLAUDE.md + copia exacta de las skills; conversación persistente
+  (`--resume`; se reinicia por día, cada 15 pedidos, `/nuevo` o error). Un pedido a la vez; lotes los cotiza
+  Alejandro. Salida de teléfono: GEN y ALT, costo en Quito -> sugerido. Subasta cerrada: avisa y no cotiza.
+  AVK sin flete de referencia: precio en € y pedir volumen. Nunca descartar un alterno: mostrarlo con ⚠.
+  Si PartSouq no tiene genuino, revisar los sitios OEM de EE.UU. (decisión: optimizar el tiempo después).
+- **Worker PartSouq (v12):** piezas ocultas en la 1ª entrada del VIN se leen en la otra; un VIN con un solo
+  catálogo (salta directo al vehículo) ya no da `vin_sin_catalogo`.
+- **eBay (`agent\ebay_service.py`, compartido con escritorio):** el filtro de marca iba sin llaves, eBay lo
+  ignoraba y TODO salía como "genuino" (sin alterno). Corregido y verificado. Cotizaciones anteriores con
+  "eBay genuino" y marca conocida pueden haber sido alternos.
+- **Carril sin IA (`relay\directo.py`):** corregido (mostraba siempre `--`: las filas están en la cotización
+  guardada, `quote_list` solo devuelve ref y tabla); las frases ("cotizá la clave…") van al agente.
+- **Skill `masterpartes-cotizacion`:** Alejandro guardó el cambio (revisar la 2ª entrada de PartSouq).
 
-**Hecho y probado (29-nov):**
-- Worker PartSouq (userscript v11): un VIN puede tener 2 entradas y la 1ª oculta piezas ("does not apply").
-  Ahora lee las ocultas en la otra entrada ("[OTRA ENTRADA PartSouq]"). Montero MMBGUKS50PH001101: parachoque
-  6400HW060P en una llamada (≈12 s vs 6 s antes).
-- Por Telegram, ese parachoque: 104.9 s / 28 vueltas → **42.1 s / 11 vueltas** (≈59¢ → 25¢ equivalente).
-  678.33 → 915.75 PSQ. Una sola corrida: no generalizar.
-- Número suelto con conversación ya abierta: 26.7 s.
+### Probado por Telegram (tiempos reales, una corrida de cada una)
+| Pedido | Carril | Tiempo | Antes |
+|---|---|---|---|
+| número + nombre (Ford) | sin IA | 7 s | agente 27 s |
+| `cliente zurich` (tier A) | sin IA | 3 s | — |
+| parachoque + VIN (Mitsubishi) | agente | 42 s | 105 s |
+| parabrisas + VIN (Skoda, AVK) | agente | 46 s | — |
+| captura de subasta, 2 piezas (RAV4) | agente | 89 s | 154 s |
+| subasta cerrada sin aclaración | agente | 6 s | — |
 
-**Hecho, SIN PROBAR:**
-- Worker Partslink24: Mitsubishi es `mmc_parts` y sus resultados no traen MG/SG (parser agregado; respaldo
-  detrás de PartSouq). Probado solo con texto de muestra.
-- Cierre de pestañas del agente al terminar cada pedido (verificar que no se acumulen grupos en Chrome).
-- Captura de subasta por Telegram; carril sin IA `directo.py` con precios reales; aviso de flete AVK.
-- El carril liviano todavía responde con la tabla vieja.
+### Pendiente (cuando se retome el bot)
+1. Velocidad: ideas no aprobadas — una tool que devuelva precio PartSouq + costo puesto; proceso del agente
+   permanente. Lo lento suele ser una página que el worker no entiende y el agente la hace a mano.
+2. Sin probar: Mitsubishi en Partslink24 (`mmc_parts`); foto de entrega o de gasto por Telegram.
+3. Carril sin IA muestra solo el precio OEM, no el genuino de eBay más barato (sin decidir). El encabezado con
+   cliente no muestra el tier. Subir un pedido grande no está probado (no es el uso previsto).
+4. Carril liviano (`preguntar_a_claude`, `C:\MasterPartesBot\CLAUDE.md`) sigue con la tabla vieja.
+5. "parachoque delantero" también lee el diagrama trasero. AVK: confirmar etiqueta genuino/alterno.
+6. `C:\MasterPartesBot` no está en git (respaldos en `_respaldo-2026-11-29`): versionarlo sin secretos ni el
+   perfil de Chrome.
 
-**Pendiente:**
-1. Alejandro: guardar la propuesta de cambio de la skill `masterpartes-cotizacion` (segunda entrada PartSouq).
-2. Probar lo de "sin probar".
-3. Velocidad (propuesto, no aprobado): una tool que devuelva precio PartSouq + costo puesto; proceso del
-   agente permanente que conserve pestañas y contexto.
-4. "parachoque delantero" también lee el diagrama trasero: afinar el mapeo.
-5. AVK: confirmar etiqueta genuino/alterno en `avk_job`.
-6. Resto del plan: import de pendientes (paso 1, Alejandro) y pasos 4–8.
-
-**Mañas del entorno:** `device_commit_files` a veces tarda en verse en la VM: verificar con grep. Git en la VM
-necesita permiso de borrado (si no, deja `.lock`). La VM no hace push: `PUBLICAR.bat`. Workers:
-`python tools/build_userscript.py`, subir `@version`, pegar en Tampermonkey y reabrir el Chrome de trabajo. 409 en
-el bot = otra instancia: terminar python.exe / claude.exe. El shell de la VM no llega a Supabase (usar
-`db_select`). Misma cuota del plan: sesiones de construcción cortas.
+**Mañas del entorno:** git en la VM necesita permiso de borrado (si no, deja `.lock`). La VM no hace push:
+`PUBLICAR.bat`. Workers: `python tools/build_userscript.py`, subir `@version`, pegar en Tampermonkey y reabrir el
+Chrome de trabajo. Cambios en `relay\` piden reiniciar `MODO_REMOTO.bat`; cambios en el MCP, reiniciar la app de
+Claude. 409 en el bot = otra instancia: terminar python.exe / claude.exe. El shell de la VM no llega a Supabase
+ni a eBay (usar las tools MCP). Los tiempos de cada pedido están en `relay\uso.csv` (hora de Quito). Misma cuota
+del plan: sesiones cortas.
