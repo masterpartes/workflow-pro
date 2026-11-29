@@ -5,6 +5,7 @@
 // Supr (borrar), Ctrl+Enter (aplicar a toda la selección), Ctrl+C / Ctrl+V
 // (pegar desde Excel; lo que pasa del final crea filas nuevas).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/api/base44Client";
 
 const ESTADOS = ["adjudicado", "comprado", "transito", "en_bodega", "despachado",
@@ -128,6 +129,10 @@ export default function Lineas() {
   const [msg, setMsg] = useState("");
   const [abiertos, setAbiertos] = useState(() => new Set());   // pedidos desplegados
   const box = useRef(null);
+  // enlace desde el Dashboard: /lineas?pedido=<id>&linea=<id>
+  const [params] = useSearchParams();
+  const pedidoURL = params.get("pedido"), lineaURL = params.get("linea");
+  const yaFui = useRef("");
 
   const cargar = useCallback(async () => {
     const { data, error } = await supabase.from("v_linea").select("*")
@@ -153,6 +158,18 @@ export default function Lineas() {
     setAbiertos((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
     setSel({ r: 0, c: 0, r2: 0, c2: 0 });
   };
+
+  useEffect(() => {
+    const destino = `${pedidoURL}|${lineaURL}`;
+    if (!pedidoURL || !rows.length || yaFui.current === destino) return;
+    if (vista !== "todas" || q) { setVista("todas"); setQ(""); return; }
+    if (!abiertos.has(pedidoURL)) { setAbiertos(new Set([pedidoURL])); return; }
+    yaFui.current = destino;
+    const i = vis.findIndex((r) => (lineaURL ? r.id === lineaURL : claveGrupo(r) === pedidoURL));
+    if (i < 0) { setMsg("Esa línea ya no está en Líneas"); return; }
+    setSel({ r: i, c: 0, r2: i, c2: 0 });
+    document.getElementById(`linea-${vis[i].id}`)?.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [pedidoURL, lineaURL, rows, vista, q, abiertos, vis]);
 
   const rect = { r1: Math.min(sel.r, sel.r2), r2: Math.max(sel.r, sel.r2),
                  c1: Math.min(sel.c, sel.c2), c2: Math.max(sel.c, sel.c2) };
@@ -337,8 +354,8 @@ export default function Lineas() {
           <tbody>
             {(() => {
               const fila = (row, r) => (
-              <tr key={row ? row.id : "nueva"}
-                className={!row ? "" : row.problema ? "bg-orange-50" : row.atrasado ? "bg-red-50" : ""}>
+              <tr key={row ? row.id : "nueva"} id={row ? `linea-${row.id}` : undefined}
+                className={!row ? "" : row.id === lineaURL ? "bg-yellow-200" : row.problema ? "bg-orange-50" : row.atrasado ? "bg-red-50" : ""}>
                 <td className="border px-1 text-slate-400 text-right">{row ? r + 1 : "+"}</td>
                 {cols.map((c, ci) => {
                   const activo = sel.r === r && sel.c === ci;

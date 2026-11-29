@@ -563,6 +563,8 @@ async def record_delivery(pedido: str, usuario: str, foto_path: str = "",
         u = usuario_valido(usuario)
         f = fecha or hoy_quito()
         foto = validar_archivo(foto_path) if foto_path else None
+        if u == "Santiago" and not foto:
+            raise OpsError("falta la foto del comprobante de entrega")
         async with httpx.AsyncClient(timeout=60) as c:
             order, cands = await _resolver_pedido(c, pedido)
             if not order:
@@ -572,15 +574,18 @@ async def record_delivery(pedido: str, usuario: str, foto_path: str = "",
                                         "cliente": o["cliente"], "placa": o.get("placa")}
                                        for o in (cands or [])]}
             items = await select(c, "OrderItem", {"pedido_id": f"eq.{order['id']}", "select": "*"})
-            pend = [i for i in items if i["estado"] not in ("entregado", "cancelado")]
+            # tambien las ya marcadas entregadas que no tienen comprobante: la foto se puede subir despues
+            pend = [i for i in items if i["estado"] != "cancelado"
+                    and (i["estado"] != "entregado" or not i.get("prueba_entrega"))]
             ex = [e.lower() for e in (excluir or [])]
             fuera = [i for i in pend if i["id"] in (excluir or [])
                      or any(e in (i["producto_nombre"] or "").lower() for e in ex)]
             van = [i for i in pend if i not in fuera]
             if not van:
                 return {"ok": False, "error": "Ese pedido no tiene items pendientes de entregar."}
-            avisos = [f"{i['producto_nombre']} esta en '{i['estado']}', no en enviado/aduana"
-                      for i in van if i["estado"] in ("adjudicado", "comprado")]
+            avisos = [f"{i['producto_nombre']} esta en '{i['estado']}', todavia no en Quito"
+                      for i in van if i["estado"] in ("adjudicado", "comprado", "transito",
+                                                            "en_bodega", "despachado", "en_aduana")]
             linea = lambda i: f"  - {i['producto_nombre']} x{i['cantidad']:g}" if i.get("cantidad") else f"  - {i['producto_nombre']}"
             texto = (f"Entrega {order['numero_pedido']} — {order['cliente']}\n"
                      f"Fecha {f} · comprobante: {'si' if foto else 'NO'}\n"
@@ -594,7 +599,7 @@ async def record_delivery(pedido: str, usuario: str, foto_path: str = "",
             url = await subir(c, foto, "uploads", "entregas") if foto else None
             lote = _u.uuid4().hex
             for i in van:
-                cambios = {"estado": "entregado", "fecha_entrega": f}
+                cambios = {"estado": "entregado", "fecha_entrega": i.get("fecha_entrega") or f}
                 if url:
                     cambios["prueba_entrega"] = url
                 antes = {k: i.get(k) for k in cambios}
@@ -739,7 +744,7 @@ _CAMPOS_LINEA = ("estado", "numero_parte", "proveedor", "precio_compra", "tracki
                  "costo_real_usd", "precio_venta", "fecha_entrega")
 # Santiago (Telegram): solo envio local. Se valida aca, no en las instrucciones del agente.
 _CAMPOS_SANTIAGO = ("estado", "destino", "instruccion", "numero_guia", "problema")
-_ESTADOS_SANTIAGO = ("en_quito", "enviado_cliente", "entregado")
+_ESTADOS_SANTIAGO = ("en_quito", "enviado_cliente")   # "entregado" solo con comprobante (record_delivery)
 _CAMPOS_BORRABLES = ("destino", "instruccion", "numero_guia", "problema")   # valor "-" = vaciar
 
 
@@ -855,8 +860,8 @@ async def registrar_pedido(cliente: str, nombre_pedido: str, items: list[dict], 
 async def actualizar_lineas(cambios: list[dict], usuario: str, confirmar: bool = False) -> dict:
     """
     Cambiar lineas existentes: despacho Panatlantic, tracking, estado, costo de compra, envio local.
-    Alejandro: todos los campos. Santiago: solo estado (en_quito, enviado_cliente, entregado;
-    nunca hacia atras), destino, instruccion, numero_guia (guia local), problema.
+    Alejandro: todos los campos. Santiago: solo estado (en_quito, enviado_cliente;
+    nunca hacia atras; "entregado" se registra con la foto en record_delivery), destino, instruccion, numero_guia (guia local), problema.
     Vista previa primero; escribir solo tras "si". Se deshace con undo_last.
 
     Args:
@@ -903,7 +908,8 @@ async def actualizar_lineas(cambios: list[dict], usuario: str, confirmar: bool =
                     e = nuevo.get("estado")
                     if e and e != it["estado"]:
                         if e not in _ESTADOS_SANTIAGO:
-                            raise OpsError(f"Santiago solo puede poner: {', '.join(_ESTADOS_SANTIAGO)}")
+                            raise OpsError(f"Santiago solo puede poner: {', '.join(_ESTADOS_SANTIAGO)}"
+                                           + (". Para entregado, mandar la foto del comprobante" if e == "entregado" else ""))
                         if _ESTADOS_LINEA.index(e) < _ESTADOS_LINEA.index(it["estado"]):
                             raise OpsError(f"{it['producto_nombre']} ya esta en {it['estado']}: "
                                            "volver atras lo hace el dueño")
@@ -912,6 +918,9 @@ async def actualizar_lineas(cambios: list[dict], usuario: str, confirmar: bool =
                 if (nuevo.get("estado") == "entregado" and it["estado"] != "entregado"
                         and not nuevo.get("fecha_entrega") and not it.get("fecha_entrega")):
                     nuevo["fecha_entrega"] = hoy_quito()
+                if (nuevo.get("estado") == "comprado" and it["estado"] == "adjudicado"
+                        and not nuevo.get("fecha_compra") and not it.get("fecha_compra")):
+                    nuevo["fecha_compra"] = hoy_quito()
                 for k in _CAMPOS_BORRABLES:
                     if nuevo.get(k) == "-":
                         nuevo[k] = None

@@ -31,6 +31,7 @@ The agent writes a short list of what is waiting on you. Answer what you can; "s
 ## Santiago by Telegram
 - Delivery proof photo; "llegó X a Quito, va a Machala, guía AT-123"; receipts; "qué está pendiente"; "deshacé". Always preview, then "sí".
 - No Telegram digest: use the dashboard (MODO_REMOTO opens it).
+- "Delivered" needs the proof photo. A missing proof or late delivery becomes a task for Santiago; Telegram tells him when it is new and if it gets overdue (`/tareas` any time).
 
 ## Good to know
 - Santiago still quotes and records deliveries by Telegram. The agent checks before saving.

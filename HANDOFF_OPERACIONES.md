@@ -74,6 +74,9 @@ If nothing is pending, say so in one line. If the computer is unreachable, still
 - New: `registrar_cobro`; `actualizar_lineas` also writes instruccion, numero_guia, fecha_compra,
   orden_proveedor, costo_real_usd, precio_venta, fecha_entrega. "-" empties destino, instruccion,
   numero_guia or problema.
+- Proof of delivery is mandatory for Santiago. Missing proof or a late delivery in Quito creates a `Tarea` for him
+  (relay, auto-completed when solved); Telegram tells him once when new and once if overdue (`/tareas`). No daily reminder.
+  Split: Alejandro until Quito, then Santiago; Alejandro invoices; both follow payment.
 - **Santiago records deliveries, local shipment and his receipts by Telegram**. Always
   look up current state before a write, and don't record the same delivery twice.
 - Monitoring: Vercel's colour coding plus your reminders. No separate alert system is being built.

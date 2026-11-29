@@ -31,6 +31,8 @@ input for the operations work (adopted below with Alejandro's decisions).
   proofs. **Santiago**: Telegram, same skills and tools as for quoting.
 - **No new alert system.** Vercel's colour coding is the monitor; reminders to Alejandro come from his
   operations session. No Telegram digest (tried 29-nov, too long to be useful: removed). Monitoring = Vercel dashboard, which MODO_REMOTO opens.
+  Same evening: dashboard rebuilt by order with late/at-risk tasks linking to the line; Santiago's proof tasks
+  (`relay/tareas.py`), no daily reminders.
 - Alert thresholds: proposal defaults, "ok for now" (confirmed). Channels confirmed.
 - Unchanged: no parallel quoting process; no changes to `masterpartes-cotizacion` or the desktop process
   without showing the diff and getting OK; every write = preview then "sí"; never guess a part or price.
