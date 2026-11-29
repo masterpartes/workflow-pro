@@ -44,32 +44,34 @@ const COLS = ["Entrega", "Pedido", "Partes", "Aseguradora", "Placa", "Solicitud"
 
 export default function EnCurso({ rows, orders, hoy }) {
   const lista = enCurso(rows, orders);
-  const celda = "px-2 py-1 truncate";
+  const celda = "px-3 py-2.5 truncate";
   return (
-    <section className="bg-white rounded-xl shadow p-4">
-      <h2 className="text-lg font-bold text-slate-900 mb-2">Pedidos en curso ({lista.length})</h2>
+    <section className="panel overflow-hidden">
+      <h2 className="panel-title border-b border-slate-100 px-4 py-2">Pedidos en curso ({lista.length})</h2>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[900px] table-fixed text-xs">
+        <table className="w-full min-w-[1100px] table-fixed text-sm text-slate-700">
           <colgroup>
-            {["8%", "21%", "30%", "10%", "7%", "8%", "16%"].map((w, i) => <col key={i} style={{ width: w }} />)}
+            {["8%", "23%", "27%", "11%", "9%", "8%", "14%"].map((w, i) => <col key={i} style={{ width: w }} />)}
           </colgroup>
           <thead>
-            <tr className="border-b border-slate-200 text-left text-slate-500">
-              {COLS.map((c) => <th key={c} className="px-2 py-1 font-medium">{c}</th>)}
+            <tr className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
+              {COLS.map((c) => <th key={c} className="px-3 py-2 font-semibold">{c}</th>)}
             </tr>
           </thead>
           <tbody>
             {lista.map((p) => {
               const tarde = p.entrega && p.entrega < hoy;
               return (
-                <tr key={p.id} className={`border-b border-slate-100 ${tarde ? "bg-red-50" : "hover:bg-slate-50"}`}>
-                  <td className={`${celda} tabular-nums ${tarde ? "text-red-600 font-semibold" : ""}`}>{dmy(p.entrega)}</td>
-                  <td className={celda} title={p.titulo}>
-                    <Link to={`/lineas?pedido=${p.id}`} className="font-medium text-blue-700 hover:underline">{p.titulo}</Link>
+                <tr key={p.id} className={`border-t border-slate-100 hover:bg-blue-50/60`}>
+                  <td className={celda}>
+                    <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${tarde ? "bg-red-100 text-red-700" : "bg-slate-100 text-slate-700"}`}>{dmy(p.entrega)}</span>
                   </td>
-                  <td className={celda} title={p.partes}>{p.n > 1 ? `(${p.n}) ` : ""}{p.partes}</td>
+                  <td className={celda} title={p.titulo}>
+                    <Link to={`/lineas?pedido=${p.id}`} className="font-semibold text-slate-900 hover:text-blue-700">{p.titulo}</Link>
+                  </td>
+                  <td className={`${celda} text-slate-500`} title={p.partes}>{p.n > 1 ? `(${p.n}) ` : ""}{p.partes}</td>
                   <td className={celda} title={p.aseguradora}>{p.aseguradora}</td>
-                  <td className={celda}>{p.placa}</td>
+                  <td className={`${celda} font-medium tracking-wide`}>{p.placa}</td>
                   <td className={celda}>{p.solicitud}</td>
                   <td className={celda} title={p.taller}>{p.taller}</td>
                 </tr>

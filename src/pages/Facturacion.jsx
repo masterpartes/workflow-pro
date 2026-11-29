@@ -66,22 +66,22 @@ export default function Facturacion() {
   };
 
   return (
-    <div className="p-6 lg:p-8 space-y-6">
+    <div className="page">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 mb-2">Facturación</h1>
-          <p className="text-slate-600">Administra tus facturas, retenciones y pagos</p>
+          <h1 className="page-title">Facturación</h1>
+          <p className="page-sub">Administra tus facturas, retenciones y pagos</p>
         </div>
         <Button
           onClick={() => { setEditingInvoice(null); setShowForm(true); }}
-          className="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 shadow-lg"
+          className="btn-main"
         >
           <Plus className="w-5 h-5 mr-2" />
           Nueva Factura
         </Button>
       </div>
       {!showForm && (
-        <Card className="border-none shadow-lg mb-6">
+        <Card className="panel mb-6">
           <CardHeader className="border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Filter className="w-5 h-5 text-slate-600" />

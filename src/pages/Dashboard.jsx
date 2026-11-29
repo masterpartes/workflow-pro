@@ -32,10 +32,10 @@ export default function Dashboard() {
   });
 
   return (
-    <div className="p-6 lg:p-8 space-y-8">
+    <div className="page">
       <div>
-        <h1 className="text-3xl font-bold text-slate-900 mb-2">Dashboard</h1>
-        <p className="text-slate-600">Estado de las importaciones y qué hay que hacer</p>
+        <h1 className="page-title">Dashboard</h1>
+        <p className="page-sub">Estado de las importaciones y qué hay que hacer</p>
       </div>
       {isLoading && <p className="text-slate-500">Cargando…</p>}
       {error && <p className="text-red-600">No se pudieron leer las líneas: {error.message}</p>}

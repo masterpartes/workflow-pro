@@ -17,7 +17,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  AlertTriangle, Plus, CheckCircle2, Archive, RotateCcw,
+  Plus, CheckCircle2, Archive, RotateCcw,
   Trash2, CheckSquare, X, Upload, Calendar, User, Paperclip,
   Clock, Square,
 } from "lucide-react";
@@ -93,29 +93,28 @@ export default function TodoPanel() {
   const [form,             setForm]             = useState(emptyForm());
   const [uploading,        setUploading]        = useState(false);
   const [saving,           setSaving]           = useState(false);
-  const [filterResponsable, setFilterResponsable] = useState("Todos");
   const [filterFecha,      setFilterFecha]      = useState(""); // YYYY-MM-DD
 
   // ── Data ────────────────────────────────────────────────────────────────────
   const { data: allTareas = [], isLoading } = useQuery({
     queryKey: ["tareas"],
     queryFn: () => Tarea.list("fecha_vencimiento"),
+    // las reasignaciones se ven arriba, en la columna de cada uno
+    select: (l) => l.filter(t => !(t.descripcion || "").includes("[reasig:")),
   });
 
   const activas    = useMemo(() => allTareas.filter(t => t.estado !== "archivado"), [allTareas]);
   const archivadas = useMemo(() => allTareas.filter(t => t.estado === "archivado"), [allTareas]);
-  const vencidas   = useMemo(() => activas.filter(t => urgency(t) === "vencida"),   [activas]);
 
   // ── Filtered views ──────────────────────────────────────────────────────────
   function applyFilters(list) {
     return list.filter(t => {
-      if (filterResponsable !== "Todos" && t.asignado_a !== filterResponsable) return false;
       if (filterFecha && t.fecha_vencimiento > filterFecha) return false;
       return true;
     });
   }
-  const activasFiltradas   = useMemo(() => applyFilters(activas),   [activas, filterResponsable, filterFecha]);
-  const archivadsFiltradas = useMemo(() => applyFilters(archivadas), [archivadas, filterResponsable, filterFecha]);
+  const activasFiltradas   = useMemo(() => applyFilters(activas),   [activas, filterFecha]);
+  const archivadsFiltradas = useMemo(() => applyFilters(archivadas), [archivadas, filterFecha]);
 
   // ── Mutations ───────────────────────────────────────────────────────────────
   const invalidate = () => qc.invalidateQueries({ queryKey: ["tareas"] });
@@ -205,7 +204,7 @@ export default function TodoPanel() {
     const checked = selectedIds.has(tarea.id);
 
     return (
-      <div className={`relative rounded-xl border-2 p-4 transition-all ${sty.card} ${checked ? "ring-2 ring-blue-400" : ""}`}>
+      <div className={`relative rounded-xl border p-3 transition-all ${sty.card} ${checked ? "ring-2 ring-blue-400" : ""}`}>
         {/* Selection checkbox */}
         {selectionMode && (
           <div className="absolute top-3 left-3">
@@ -230,7 +229,7 @@ export default function TodoPanel() {
             </div>
 
             {tarea.descripcion && (
-              <p className="text-xs text-slate-600 mb-2 line-clamp-2">{tarea.descripcion}</p>
+              <p className="text-xs text-slate-600 mb-2 line-clamp-2">{tarea.descripcion.split("[auto:")[0]}</p>
             )}
 
             <div className="flex flex-wrap gap-3 text-xs text-slate-500">
@@ -269,7 +268,7 @@ export default function TodoPanel() {
 
           {/* Action buttons */}
           {!selectionMode && (
-            <div className="flex flex-col gap-1 shrink-0">
+            <div className="flex max-w-[11rem] flex-wrap justify-end gap-1 shrink-0">
               {!isArchived && (
                 <>
                   {tarea.estado !== "completado"
@@ -282,6 +281,13 @@ export default function TodoPanel() {
                         <Clock className="w-3 h-3 mr-1" /> Reabrir
                       </Button>
                   }
+                  {tarea.asignado_a !== "Ambos" && (
+                    <Button size="sm" variant="outline"
+                      onClick={() => mutUpdate.mutate({ id: tarea.id, updates: { asignado_a: tarea.asignado_a === "Santiago" ? "Alejandro" : "Santiago" } })}
+                      className="h-7 text-xs text-blue-700 border-blue-200 hover:bg-blue-50 px-2">
+                      → {tarea.asignado_a === "Santiago" ? "Alejandro" : "Santiago"}
+                    </Button>
+                  )}
                   <Button size="sm" variant="outline" onClick={() => archiveOne(tarea)}
                     className="h-7 text-xs text-slate-600 border-slate-300 hover:bg-slate-50 px-2">
                     <Archive className="w-3 h-3 mr-1" /> Archivar
@@ -341,10 +347,10 @@ export default function TodoPanel() {
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <>
-      <Card className="border-none shadow-lg">
-        <CardHeader className="border-b border-slate-100 pb-4">
+      <Card className="panel">
+        <CardHeader className="border-b border-slate-100 px-4 py-2">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <CardTitle className="panel-title flex items-center gap-2">
               <CheckCircle2 className="w-5 h-5 text-slate-600" />
               Panel de Tareas
             </CardTitle>
@@ -355,23 +361,9 @@ export default function TodoPanel() {
           </div>
         </CardHeader>
 
-        <CardContent className="pt-4 pb-2">
+        <CardContent className="p-4">
           {/* ── Filters ── */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4 px-3 py-2.5 bg-slate-50 rounded-xl border border-slate-100">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="text-xs text-slate-500 font-medium mr-0.5">Responsable:</span>
-              {["Todos", "Santiago", "Alejandro", "Ambos"].map(u => (
-                <button key={u} onClick={() => setFilterResponsable(u)}
-                  className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${
-                    filterResponsable === u
-                      ? "bg-slate-800 text-white border-slate-800"
-                      : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
-                  }`}>
-                  {u}
-                </button>
-              ))}
-            </div>
             <div className="flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span className="text-xs text-slate-500 font-medium">Vence antes de:</span>
@@ -385,30 +377,6 @@ export default function TodoPanel() {
               )}
             </div>
           </div>
-
-          {/* ── Warning banner ── */}
-          {vencidas.length > 0 && (
-            <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-red-600 mt-0.5 shrink-0" />
-                <div>
-                  <p className="text-sm font-semibold text-red-800 mb-1">
-                    {vencidas.length} tarea{vencidas.length !== 1 ? "s" : ""} vencida{vencidas.length !== 1 ? "s" : ""}
-                  </p>
-                  <ul className="space-y-0.5">
-                    {vencidas.map(t => (
-                      <li key={t.id} className="text-xs text-red-700 flex items-center gap-1.5">
-                        <span className="w-1 h-1 rounded-full bg-red-400 shrink-0" />
-                        <span className="font-medium">{t.titulo}</span>
-                        <span className="text-red-500">— venció el {formatDate(t.fecha_vencimiento)}</span>
-                        <span className="text-red-400">({t.asignado_a})</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </div>
-          )}
 
           {/* ── Tabs ── */}
           <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v); clearSelection(); }}>
@@ -443,8 +411,17 @@ export default function TodoPanel() {
               ) : (
                 <>
                   <TabToolbar list={activasFiltradas} isArchived={false} />
-                  <div className="space-y-3">
-                    {activasFiltradas.map(t => <TaskCard key={t.id} tarea={t} isArchived={false} />)}
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    {["Alejandro", "Santiago"].map(p => {
+                      const suyas = activasFiltradas.filter(t => t.asignado_a === p || t.asignado_a === "Ambos");
+                      return (
+                        <div key={p} className="space-y-2">
+                          <h3 className="text-sm font-semibold text-slate-700">{p} ({suyas.length})</h3>
+                          {suyas.map(t => <TaskCard key={t.id} tarea={t} isArchived={false} />)}
+                          {!suyas.length && <p className="text-xs text-slate-400">Sin tareas.</p>}
+                        </div>
+                      );
+                    })}
                   </div>
                 </>
               )}

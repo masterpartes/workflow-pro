@@ -39,10 +39,10 @@ export default function Cotizacion() {
   });
 
   return (
-    <div className="p-6 lg:p-8">
+    <div className="page">
       <div className="mb-6">
-        <h1 className="text-3xl font-bold text-slate-900 mb-2">Cotización</h1>
-        <p className="text-slate-600">Catálogo de productos importados y calculadora de precios</p>
+        <h1 className="page-title">Cotización</h1>
+        <p className="page-sub">Catálogo de productos importados y calculadora de precios</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

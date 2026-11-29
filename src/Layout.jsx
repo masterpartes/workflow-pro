@@ -20,14 +20,14 @@ SidebarTrigger,
 
 const navigationItems = [
 {
-title: "Líneas",
-url: createPageUrl("Lineas"),
-icon: Table,
-},
-{
 title: "Dashboard",
 url: createPageUrl("Dashboard"),
 icon: LayoutDashboard,
+},
+{
+title: "Líneas",
+url: createPageUrl("Lineas"),
+icon: Table,
 },
 {
 title: "Cotización",
@@ -52,7 +52,7 @@ const { user, logout } = useAuth();
 
 return (
 <SidebarProvider>
-<div className="min-h-screen flex w-full bg-gradient-to-br from-slate-50 to-slate-100">
+<div className="min-h-screen flex w-full bg-slate-50">
 <Sidebar className="border-r border-slate-200 bg-white">
 <SidebarHeader className="border-b border-slate-200 p-4">
 <div className="flex items-center justify-center">
@@ -79,7 +79,7 @@ return (
 asChild
 className={`transition-all duration-200 rounded-xl mb-1 ${
 isActive
-? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:shadow-lg'
+? 'bg-blue-600 text-white shadow-sm hover:bg-blue-700 hover:text-white'
 : 'hover:bg-slate-100 text-slate-700'
 }`}
 >
@@ -122,7 +122,7 @@ title="Cerrar Sesión"
 </SidebarFooter>
 </Sidebar>
 
-<main className="flex-1 flex flex-col">
+<main className="flex-1 min-w-0 flex flex-col">
 <header className="bg-white border-b border-slate-200 px-6 py-4 lg:hidden">
 <div className="flex items-center gap-4">
 <SidebarTrigger className="hover:bg-slate-100 p-2 rounded-lg transition-colors" />

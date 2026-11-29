@@ -320,15 +320,19 @@ export default function Lineas() {
     const x = vis[r]?.[cols[c]?.k]; if (typeof x === "number") { suma += x; nums++; } }
 
   return (
-    <div className="p-3 flex flex-col gap-2 h-[calc(100vh-24px)]">
+    <div className="p-4 lg:px-6 flex flex-col gap-3 h-[calc(100vh-24px)]">
+      <div>
+        <h1 className="page-title">Líneas</h1>
+        <p className="page-sub">Una fila por parte, agrupadas por pedido</p>
+      </div>
       <div className="flex flex-wrap items-center gap-1">
         {VISTAS.map((x) => (
           <button key={x.id} onClick={() => { setVista(x.id); setSel({ r: 0, c: 0, r2: 0, c2: 0 }); }}
-            className={`px-3 py-1 rounded text-sm border ${vista === x.id ? "bg-slate-800 text-white" : "bg-white"}`}>
+            className={`chip ${vista === x.id ? "chip-on" : ""}`}>
             {x.l} <span className="opacity-60">{rows.filter(x.f).length}</span>
           </button>))}
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar…"
-          className="ml-2 px-2 py-1 border rounded text-sm w-48" />
+          className="ml-2 w-52 rounded-full border border-slate-200 px-3 py-1 text-sm" />
         <button onClick={copiarVista} className="px-3 py-1 rounded text-sm border bg-white">Copiar vista</button>
         <button onClick={() => { setSel({ r: vis.length, c: 0, r2: vis.length, c2: 0 }); box.current?.focus(); }}
           className="px-3 py-1 rounded text-sm border bg-white">+ Pegar filas nuevas</button>
@@ -342,13 +346,13 @@ export default function Lineas() {
       </div>
 
       <div ref={box} tabIndex={0} onKeyDown={onKey} onCopy={onCopy} onPaste={onPaste}
-        className="flex-1 overflow-auto border rounded bg-white outline-none text-[12px]">
+        className="panel flex-1 overflow-auto outline-none text-[13px] text-slate-700">
         <table className="border-collapse table-fixed">
-          <thead className="sticky top-0 z-10 bg-slate-100">
+          <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
             <tr>
-              <th className="w-8 border px-1 text-slate-400">#</th>
+              <th className="w-8 border-b border-slate-200 px-1 py-2 text-slate-400">#</th>
               {cols.map((c) => <th key={c.k} style={{ width: c.w, minWidth: c.w }}
-                className="border px-1 text-left font-medium">{c.l}</th>)}
+                className="border-b border-slate-200 px-2 py-2 text-left font-semibold">{c.l}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -356,7 +360,7 @@ export default function Lineas() {
               const fila = (row, r) => (
               <tr key={row ? row.id : "nueva"} id={row ? `linea-${row.id}` : undefined}
                 className={!row ? "" : row.id === lineaURL ? "bg-yellow-200" : row.problema ? "bg-orange-50" : row.atrasado ? "bg-red-50" : ""}>
-                <td className="border px-1 text-slate-400 text-right">{row ? r + 1 : "+"}</td>
+                <td className="border-b border-slate-100 px-1 py-1.5 text-right text-xs text-slate-400">{row ? r + 1 : "+"}</td>
                 {cols.map((c, ci) => {
                   const activo = sel.r === r && sel.c === ci;
                   const editando = edit && edit.r === r && edit.c === ci;
@@ -365,7 +369,7 @@ export default function Lineas() {
                       onMouseDown={(e) => { if (editando) return;
                         setSel((s) => e.shiftKey ? { ...s, r2: r, c2: ci } : { r, c: ci, r2: r, c2: ci }); }}
                       onDoubleClick={() => c.src !== "ro" && empezar(show(c.t, row?.[c.k]), r, ci)}
-                      className={`border px-1 truncate ${c.t === "num" ? "text-right" : ""}
+                      className={`border-b border-slate-100 px-2 py-1.5 truncate ${c.t === "num" ? "text-right tabular-nums" : ""}
                         ${c.src === "ro" ? "text-slate-500" : ""}
                         ${enSel(r, ci) ? "bg-blue-100" : ""} ${activo ? "outline outline-2 outline-blue-600" : ""}`}>
                       {editando ? (
@@ -386,7 +390,9 @@ export default function Lineas() {
                               else if (e.key === "Tab") { e.preventDefault(); commit(edit.value, false, 0, e.shiftKey ? -1 : 1); }
                               else if (e.key === "Escape") cancelar();
                             }} />)
-                      ) : row ? show(c.t, row[c.k]) : ""}
+                      ) : row ? (c.k === "estado" && row.estado
+                        ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium">{show(c.t, row[c.k])}</span>
+                        : show(c.t, row[c.k])) : ""}
                     </td>);
                 })}
               </tr>);
@@ -396,10 +402,10 @@ export default function Lineas() {
                 const abierto = estaAbierto(g.id);
                 salida.push(
                   <tr key={`g-${g.id}`} onClick={() => !buscando && alternar(g.id)}
-                    className={`cursor-pointer select-none font-medium border-b
-                      ${g.problema ? "bg-orange-100" : g.atrasado ? "bg-red-100" : "bg-slate-50"}`}>
-                    <td className="border text-center">{abierto ? "▾" : "▸"}</td>
-                    <td className="border px-1 py-1" colSpan={cols.length}>
+                    className={`cursor-pointer select-none font-semibold text-slate-900
+                      ${g.problema ? "bg-orange-50" : g.atrasado ? "bg-red-50" : "bg-white hover:bg-slate-50"}`}>
+                    <td className={`border-b border-slate-200 border-l-4 text-center ${g.problema ? "border-l-orange-400" : g.atrasado ? "border-l-red-500" : "border-l-blue-500"}`}>{abierto ? "▾" : "▸"}</td>
+                    <td className="border-b border-slate-200 px-2 py-2.5" colSpan={cols.length}>
                       <div className="sticky left-10 flex gap-4 w-max">
                         <span className="w-72 truncate">{g.nombre}</span>
                         <span className="w-24 truncate">{g.cliente}</span>

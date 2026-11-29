@@ -82,3 +82,15 @@ body {
 @apply bg-background text-foreground;
 }
 }
+/* Estilo común de todas las páginas */
+@layer components {
+  .page { @apply p-4 lg:p-6 space-y-4; }
+  .page-head { @apply flex flex-wrap items-center justify-between gap-3; }
+  .page-title { @apply text-2xl font-bold tracking-tight text-slate-900; }
+  .page-sub { @apply text-sm text-slate-500; }
+  .panel { @apply rounded-2xl border border-slate-200 bg-white shadow-sm; }
+  .panel-title { @apply text-base font-semibold text-slate-900; }
+  .chip { @apply rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 transition-colors hover:border-slate-400; }
+  .chip-on { @apply border-blue-600 bg-blue-600 text-white hover:border-blue-600; }
+  .btn-main { @apply bg-blue-600 text-white shadow-sm hover:bg-blue-700; }
+}
