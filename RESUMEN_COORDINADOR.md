@@ -21,3 +21,5 @@
 5. **Session D** (late alerts, margin export): trim it. The operations session now sends reminders to Alejandro and profit is available on request. Santiago's Telegram alerts are still not built. `atrasado` counts `enviado_cliente` as late.
 6. **Session E pending:** rotate the Inpart password and bot token, legacy clean-up, git for `MasterPartesBot`. `*.bak-2026-11-29-B` files remain there.
 7. `PLAN_MASTER_PARTES.md` "PRÓXIMA SESIÓN" section is out of date; update it.
+8. Operations agent proposal: `PROPUESTA_AGENTE_OPERACIONES.md`.
+9. Fixed after this summary: `registrar_factura` now also sets `OrderItem.fecha_factura` (used by `v_por_cobrar` and `v_margen_mes`). Syntax-checked only; needs an app restart.

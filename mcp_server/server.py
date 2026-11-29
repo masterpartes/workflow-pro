@@ -965,10 +965,10 @@ async def registrar_factura(numero_factura: str, pedido: str, subtotal_sin_iva: 
             inv = await insert(c, "Invoice", row)
             await log(c, u, "registrar_factura", "Invoice", inv["id"], None, {**row, "_lote": lote})
             for x in lineas:
-                await update(c, "OrderItem", x["id"], {"factura_numero": num})
+                await update(c, "OrderItem", x["id"], {"factura_numero": num, "fecha_factura": f})
                 await log(c, u, "registrar_factura", "OrderItem", x["id"],
-                          {"factura_numero": x.get("factura_numero")},
-                          {"factura_numero": num, "_lote": lote})
+                          {"factura_numero": x.get("factura_numero"), "fecha_factura": x.get("fecha_factura")},
+                          {"factura_numero": num, "fecha_factura": f, "_lote": lote})
         return {"ok": True, "escrito": True, "texto": f"✓ Factura {num} registrada."}
     except (OpsError, ValueError) as e:
         return {"ok": False, "error": str(e)}
