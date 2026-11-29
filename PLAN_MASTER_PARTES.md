@@ -48,6 +48,7 @@ Liberar a Alejandro (trabaja en oficina; Master Partes solo temprano y de noche)
 - 29-nov, paso 4 descartado: no se registra cada cotización ni el precio ofertado. Más adelante, revisión
   periódica: juntar las cotizaciones enviadas, ver cuáles terminaron en pedido y calibrar precios con eso.
   Sin carga manual de Alejandro. La sesión C no debe depender de cotizaciones guardadas en la base.
+  Insumos: Inpart (todo lo cotizado) y `python tools\historial_precios.py` (costos calculados por `quote_list`).
 
 - 29-nov, sesión A: login en el dashboard y base cerrada a la clave pública (011_seguridad.sql, aplicada).
   Líneas agrupada por pedido. Cargados Inpart (oct-nov) y SIPO (desde PBL-9827): 31 pedidos, 83 partes,

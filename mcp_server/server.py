@@ -806,7 +806,8 @@ async def _tier_por_defecto() -> dict:
 @mcp.tool()
 async def quote_list(parts: list[dict], cliente: str = "", vin: str = "", brand: str = "",
                      source: str = "auto", precio: str = "auto",
-                     margin_pct: float = -1, freight_origin_eur: float = 0.0) -> dict:
+                     margin_pct: float = -1, freight_origin_eur: float = 0.0,
+                     placa: str = "") -> dict:
     """
     COTIZAR UNA LISTA COMPLETA EN UNA SOLA LLAMADA. Usar SIEMPRE para cotizar
     (1 o más partes) en vez de quote_parts + quote_quito_cost por separado.
@@ -825,6 +826,7 @@ async def quote_list(parts: list[dict], cliente: str = "", vin: str = "", brand:
                  Si no vino, dejalo vacío: se cotiza con tier B y el encabezado
                  lo dice. NUNCA preguntes antes de cotizar.
         vin, brand: identifican la marca/sitio OEM. brand si no hay VIN.
+        placa: la del vehiculo SOLO si vino en el mensaje (queda en el historial). No preguntarla.
         source: "auto" | "partsouq" | "auvika" (si el mensaje lo pide).
         precio: qué precio cotizar: "auto" (OEM; si no hay, eBay genuino),
                 "oem", "ebay" (eBay genuino; para alternos: "alterno").
@@ -962,7 +964,8 @@ async def quote_list(parts: list[dict], cliente: str = "", vin: str = "", brand:
     data = {"ref": ref, "creado": __import__("datetime").datetime.now().isoformat(timespec="seconds"),
             "cliente": cliente, "cliente_tabla": tier["nombre"] if tier else None,
             "tier": tier["tier"] if tier else None, "margen_pct": m, "margen_min": mmin,
-            "vin": vin, "brand": brand, "source": source, "precio": precio,
+            "vin": vin, "placa": (placa or "").strip().upper(), "brand": brand,
+            "source": source, "precio": precio,
             "filas": filas, "sin_cotizar": sin, "avisos": avisos,
             "entrada": parts, "freight_origin_eur": freight_origin_eur}
     guardar(ref, data)
