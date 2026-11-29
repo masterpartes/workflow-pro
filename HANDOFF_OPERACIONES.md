@@ -74,7 +74,6 @@ If nothing is pending, say so in one line. If the computer is unreachable, still
 - New: `registrar_cobro`; `actualizar_lineas` also writes instruccion, numero_guia, fecha_compra,
   orden_proveedor, costo_real_usd, precio_venta, fecha_entrega. "-" empties destino, instruccion,
   numero_guia or problema.
-- A weekly digest goes out by Telegram (Mondays 08:00 Quito; `/resumen` any time).
 - **Santiago records deliveries, local shipment and his receipts by Telegram**. Always
   look up current state before a write, and don't record the same delivery twice.
 - Monitoring: Vercel's colour coding plus your reminders. No separate alert system is being built.

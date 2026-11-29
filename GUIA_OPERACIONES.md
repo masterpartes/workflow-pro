@@ -30,7 +30,7 @@ The agent writes a short list of what is waiting on you. Answer what you can; "s
 
 ## Santiago by Telegram
 - Delivery proof photo; "llegó X a Quito, va a Machala, guía AT-123"; receipts; "qué está pendiente"; "deshacé". Always preview, then "sí".
-- Weekly digest on Mondays 08:00 Quito (14:00 Budapest) while MODO_REMOTO runs; `/resumen` any time.
+- No Telegram digest: use the dashboard (MODO_REMOTO opens it).
 
 ## Good to know
 - Santiago still quotes and records deliveries by Telegram. The agent checks before saving.
