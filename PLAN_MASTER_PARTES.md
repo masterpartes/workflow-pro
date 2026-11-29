@@ -1,5 +1,7 @@
 # PLAN MASTER PARTES — memoria de la construcción (fuente de verdad)
 
+**29-nov: la lista de trabajo vigente está en `HANDOUT_BUILD_2026-11-29.md` (sesiones A–E). Este archivo queda como historia y decisiones.**
+
 Leer ESTO primero en cada sesión. Actualizar la sección "Estado" al terminar cada paso.
 Acordado con Alejandro el 25-nov-2026. Reemplaza los planes de los handoffs anteriores.
 
