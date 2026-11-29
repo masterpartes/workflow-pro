@@ -38,12 +38,17 @@ Liberar a Alejandro (trabaja en oficina; Master Partes solo temprano y de noche)
 | 2 | Agente de Santiago (29-nov: agente completo, pipeline abandonado): carpeta `C:\MasterPartesBot\agente`, carril en el relay, cola, imagen cliente | **FUNCIONA y probado 29-nov** (mejorar velocidad y precisión más adelante) |
 | 3 | Workers: userscript con AVK + PartSouq catálogo + PartSouq precio/stock/peso + Partslink24; latidos y alertas | instalado (v12); PartSouq y AVK probados; Mitsubishi en Partslink24 sin probar |
 | 4 | ~~Guardar líneas de cotización + precio ofertado~~ | **DESCARTADO 29-nov (Alejandro): no agregar tareas de registro.** En su lugar, revisión periódica (abajo) |
-| 5 | Adjudicación por captura → filas de pedido; despacho Panatlantic (tabla + Word facturas) | pendiente |
+| 5 | Adjudicación por captura → filas de pedido; despacho Panatlantic | **tools `registrar_pedido` y `actualizar_lineas` listas 29-nov; falta reiniciar la app y probar con datos reales** |
 | 6 | Alertas a Santiago por Telegram (atrasados, problema, llegó sin destino) — sin IA | pendiente |
 | 7 | Margen: export para el agente contable | pendiente (vista `v_margen_mes` ya existe) |
 | 8 | Seguridad: login dashboard, service_role solo en MCP | **HECHO 29-nov** (011_seguridad.sql) |
 
 ## Estado (actualizar)
+
+- 29-nov, sesión C: Alejandro manda captura (Inpart/SIPO/Orgu) o mensaje → vista previa → "sí".
+  El despacho lo arma él; después manda tabla + Word de facturas y se marcan las líneas (WR, tracking, valor,
+  subpartida, arancel, compra). NO se automatiza el armado del despacho ni del Word. Probado con base simulada.
+  Pendiente de cargar: orden Orgu 2429189 y el despacho 25-nov.
 
 - 29-nov, paso 4 descartado: no se registra cada cotización ni el precio ofertado. Más adelante, revisión
   periódica: juntar las cotizaciones enviadas, ver cuáles terminaron en pedido y calibrar precios con eso.

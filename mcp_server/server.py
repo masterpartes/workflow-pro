@@ -718,6 +718,191 @@ async def undo_last(usuario: str, confirmar: bool = False) -> dict:
     except OpsError as e:
         return {"ok": False, "error": str(e)}
 
+# ── Adjudicación → pedido, y cambios en líneas (despacho Panatlantic, estados) ──
+
+_ESTADOS_LINEA = ("adjudicado", "comprado", "transito", "en_bodega", "despachado",
+                  "en_aduana", "en_quito", "enviado_cliente", "entregado", "cancelado")
+_CAMPOS_LINEA = ("estado", "numero_parte", "proveedor", "precio_compra", "tracking_number",
+                 "wr_bodega", "valor_declarado", "peso_kg", "subpartida", "arancel_pct",
+                 "despacho", "fecha_despacho", "destino", "problema", "notas", "factura_numero")
+
+
+def _alnum(x) -> str:
+    import re
+    return re.sub(r"[^A-Z0-9]", "", str(x or "").upper())
+
+
+def _dias_habiles(desde: str, n: int = 20) -> str:
+    import datetime as dt
+    d = dt.date.fromisoformat(desde)
+    while n:
+        d += dt.timedelta(days=1)
+        n -= d.weekday() < 5
+    return d.isoformat()
+
+
+@mcp.tool()
+async def registrar_pedido(cliente: str, nombre_pedido: str, items: list[dict], usuario: str,
+                           placa: str = "", vin: str = "", vehiculo: str = "", taller: str = "",
+                           clave: str = "", siniestro: str = "", fecha_pedido: str = "",
+                           notas: str = "", forzar_duplicado: bool = False,
+                           confirmar: bool = False) -> dict:
+    """
+    Crear un PEDIDO desde una adjudicacion (captura Inpart o SIPO, correo de Orgu,
+    mensaje del dueño). Solo Alejandro. Vista previa primero; escribir solo tras "si".
+
+    Args:
+        nombre_pedido: "<MARCA MODELO> <TALLER>".
+        items:   [{"descripcion", "numero_parte" (omitir si no se lee con certeza),
+                   "cantidad", "precio_venta" (unitario sin IVA), "calidad": "genuino"|"alterno",
+                   "fecha_entrega": "AAAA-MM-DD" la del documento}]
+        clave:   numero de pedido Inpart o clave SIPO. notas: "PEDIDO x SOLICITUD y PLACA z".
+        fecha_pedido: AAAA-MM-DD de la adjudicacion; por defecto hoy.
+                 Sin fecha_entrega en el item se usan 20 dias habiles.
+        forzar_duplicado: True solo si el dueño confirma que NO es el pedido ya cargado.
+    """
+    import httpx, uuid as _u
+    from shared.ops import select, insert, log, usuario_valido, hoy_quito, OpsError
+    try:
+        u = usuario_valido(usuario)
+        if u != "Alejandro":
+            raise OpsError("crear pedidos lo hace solo el dueño")
+        if not (cliente.strip() and nombre_pedido.strip() and items):
+            raise OpsError("faltan cliente, nombre_pedido o items")
+        f_ped = fecha_pedido or hoy_quito()
+        filas = []
+        for i in items:
+            if not str(i.get("descripcion") or "").strip():
+                raise OpsError("hay un item sin descripcion")
+            pv = i.get("precio_venta")
+            cal = i.get("calidad") or None
+            filas.append({"producto_nombre": i["descripcion"].strip(),
+                          "numero_parte": i.get("numero_parte") or None,
+                          "cantidad": i.get("cantidad") or 1,
+                          "precio_venta": None if pv in (None, "") else float(pv),
+                          "calidad": cal,
+                          "fecha_entrega_orden": i.get("fecha_entrega") or _dias_habiles(f_ped)})
+        placa_n, clave = _alnum(placa), clave.strip()
+        async with httpx.AsyncClient(timeout=30) as c:
+            ords = await select(c, "Order", {"archivado": "is.false",
+                                             "select": "id,numero_pedido,placa,clave,notas", "limit": "1000"})
+            dup = []
+            for o in ords:
+                misma_clave = clave and (_alnum(o.get("clave")) == _alnum(clave)
+                                         or clave in (o.get("notas") or "").split())
+                if not (misma_clave or (placa_n and _alnum(o.get("placa")) == placa_n)):
+                    continue
+                ya = await select(c, "OrderItem", {"pedido_id": f"eq.{o['id']}",
+                                                   "select": "producto_nombre,numero_parte"})
+                partes = {_alnum(x["numero_parte"]) for x in ya if x.get("numero_parte")}
+                nombres = {_alnum(x["producto_nombre"]) for x in ya}
+                rep = [f for f in filas if _alnum(f["producto_nombre"]) in nombres
+                       or (f["numero_parte"] and _alnum(f["numero_parte"]) in partes)]
+                if rep:
+                    dup.append(f"{o['numero_pedido']} ({o.get('placa') or 'sin placa'}): ya tiene "
+                               + ", ".join(f["producto_nombre"] for f in rep))
+            texto = (f"Pedido {nombre_pedido.upper()} — {cliente.upper()}\n"
+                     + (f"Placa {placa_n}" if placa_n else "Sin placa") + (f" · clave {clave}" if clave else "")
+                     + f" · fecha {f_ped}\n"
+                     + "\n".join(f"  {n}. {f['producto_nombre']} ({f['numero_parte'] or 'sin número'}) x{f['cantidad']:g}"
+                                 f" · {'sin precio' if f['precio_venta'] is None else format(f['precio_venta'], ',.2f')}"
+                                 f" · entrega {f['fecha_entrega_orden']}" for n, f in enumerate(filas, 1)))
+            if dup:
+                texto += "\n⚠ POSIBLE DUPLICADO\n⚠ " + "\n⚠ ".join(dup)
+                if not forzar_duplicado:
+                    return {"ok": False, "duplicado": True, "texto": texto,
+                            "error": "Ya parece cargado: no se crea."}
+            if not confirmar:
+                return {"ok": True, "vista_previa": True, "texto": texto + "\n¿Sí?"}
+            lote = _u.uuid4().hex
+            o = await insert(c, "Order", {
+                "numero_pedido": nombre_pedido.upper().strip(), "cliente": cliente.upper().strip(),
+                "fecha_pedido": f_ped, "placa": placa_n or None, "vin": vin.upper().strip() or None,
+                "vehiculo": vehiculo or None, "taller": taller or None, "clave": clave or None,
+                "siniestro": siniestro or None, "notas": notas or None,
+                "archivado": False, "created_by": f"bot:{u}"})
+            await log(c, u, "registrar_pedido", "Order", o["id"], None,
+                      {"numero_pedido": o["numero_pedido"], "_lote": lote})
+            for f in filas:
+                it = await insert(c, "OrderItem", {**f, "pedido_id": o["id"],
+                                  "pedido_numero": o["numero_pedido"], "estado": "adjudicado",
+                                  "created_by": f"bot:{u}"})
+                await log(c, u, "registrar_pedido", "OrderItem", it["id"], None,
+                          {"parte": f["numero_parte"], "_lote": lote})
+        return {"ok": True, "escrito": True, "pedido_id": o["id"],
+                "texto": f"✓ Pedido {o['numero_pedido']} creado con {len(filas)} item(s)."}
+    except (OpsError, ValueError) as e:
+        return {"ok": False, "error": str(e)}
+
+
+@mcp.tool()
+async def actualizar_lineas(cambios: list[dict], usuario: str, confirmar: bool = False) -> dict:
+    """
+    Cambiar lineas existentes: despacho Panatlantic, tracking, estado, costo de compra.
+    Solo Alejandro. Vista previa primero; escribir solo tras "si". Se deshace con undo_last.
+
+    Args:
+        cambios: [{"id": id del OrderItem (buscarlo con db_select), y solo lo que cambia:
+                  estado, numero_parte, proveedor, precio_compra (unitario USD), tracking_number,
+                  wr_bodega, valor_declarado, peso_kg, subpartida, arancel_pct (0.15 = 15 %),
+                  despacho, fecha_despacho, destino, problema, notas, factura_numero}]
+                 No adivinar a que linea corresponde una pieza: si hay duda, preguntar.
+    """
+    import httpx, uuid as _u
+    from shared.ops import select, update, log, usuario_valido, OpsError
+    try:
+        u = usuario_valido(usuario)
+        if u != "Alejandro":
+            raise OpsError("cambiar lineas lo hace solo el dueño")
+        if not cambios:
+            raise OpsError("no vino ningun cambio")
+        ids = [str(x.get("id") or "") for x in cambios]
+        if not all(_uuid_like(i) for i in ids) or len(set(ids)) != len(ids):
+            raise OpsError("cada cambio necesita un id de linea valido y sin repetir")
+        plan, lineas, avisos = [], [], []
+        async with httpx.AsyncClient(timeout=60) as c:
+            for x in cambios:
+                malos = [k for k in x if k != "id" and k not in _CAMPOS_LINEA]
+                if malos:
+                    raise OpsError(f"campos no permitidos: {', '.join(malos)}")
+                rows = await select(c, "OrderItem", {"id": f"eq.{x['id']}",
+                                                     "select": "*,Order(placa,cliente)"})
+                if not rows:
+                    raise OpsError(f"no existe la linea {x['id']}")
+                it = rows[0]
+                nuevo = {k: v for k, v in x.items() if k != "id" and v not in (None, "")}
+                if "estado" in nuevo:
+                    if nuevo["estado"] not in _ESTADOS_LINEA:
+                        raise OpsError(f"estado no valido: {nuevo['estado']}")
+                    if (nuevo["estado"] != "cancelado" and it["estado"] in _ESTADOS_LINEA and
+                            _ESTADOS_LINEA.index(nuevo["estado"]) < _ESTADOS_LINEA.index(it["estado"])):
+                        avisos.append(f"{it['producto_nombre']}: vuelve atrás de {it['estado']} a {nuevo['estado']}")
+                if "arancel_pct" in nuevo and float(nuevo["arancel_pct"]) > 1:
+                    nuevo["arancel_pct"] = float(nuevo["arancel_pct"]) / 100
+                nuevo = {k: v for k, v in nuevo.items() if it.get(k) != v}
+                if not nuevo:
+                    continue
+                o = it.get("Order") or {}
+                lineas.append(f"- {o.get('placa') or '?'} {it['producto_nombre'][:30]}: "
+                              + "; ".join(f"{k} {it.get(k) if it.get(k) not in (None, '') else '—'} → {v}"
+                                          for k, v in nuevo.items()))
+                plan.append((it, nuevo))
+            if not plan:
+                return {"ok": False, "error": "no hay nada distinto que cambiar"}
+            texto = (f"Cambiar {len(plan)} línea(s)\n" + "\n".join(lineas)
+                     + ("\n⚠ " + "\n⚠ ".join(avisos) if avisos else ""))
+            if not confirmar:
+                return {"ok": True, "vista_previa": True, "texto": texto + "\n¿Sí?"}
+            lote = _u.uuid4().hex
+            for it, nuevo in plan:
+                antes = {k: it.get(k) for k in nuevo}
+                await update(c, "OrderItem", it["id"], nuevo)
+                await log(c, u, "actualizar_lineas", "OrderItem", it["id"], antes, {**nuevo, "_lote": lote})
+        return {"ok": True, "escrito": True, "texto": f"✓ {len(plan)} línea(s) actualizadas."}
+    except (OpsError, ValueError) as e:
+        return {"ok": False, "error": str(e)}
+
+
 # ── Cotizar una lista completa en una llamada ──────────────────────────────────
 
 async def _tier_cliente(cliente: str) -> Optional[dict]:
