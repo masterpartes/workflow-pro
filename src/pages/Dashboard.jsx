@@ -4,6 +4,7 @@ import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/api/base44Client";
 import Operacion from "@/components/dashboard/Operacion";
+import EnCurso from "@/components/dashboard/EnCurso";
 import TodoPanel from "@/components/dashboard/TodoPanel";
 
 const hoyQuito = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
@@ -20,6 +21,16 @@ export default function Dashboard() {
     refetchOnMount: "always",
   });
 
+  const { data: orders = [] } = useQuery({
+    queryKey: ["pedidos-notas"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("Order").select("id,notas,clave").limit(5000);
+      if (error) throw error;
+      return data;
+    },
+    refetchOnMount: "always",
+  });
+
   return (
     <div className="p-6 lg:p-8 space-y-8">
       <div>
@@ -30,6 +41,7 @@ export default function Dashboard() {
       {error && <p className="text-red-600">No se pudieron leer las líneas: {error.message}</p>}
       {data && <Operacion rows={data} hoy={hoyQuito()} />}
       <TodoPanel />
+      {data && <EnCurso rows={data} orders={orders} hoy={hoyQuito()} />}
     </div>
   );
 }
