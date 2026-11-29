@@ -987,6 +987,66 @@ async def quote_detail(ref: str, parte: str = "") -> dict:
                         "url": f["url"], "desglose": f["desglose"]} for f in fs]}
 
 
+# ── Cotizaciones guardadas y precio ofertado ───────────────────────────────────
+
+@mcp.tool()
+async def guardar_cotizacion(lineas: list[dict] | None = None, clave: str = "", ref: str = "",
+                             cliente: str = "", vin: str = "", vehiculo: str = "",
+                             cierre: str = "", tier: str = "") -> dict:
+    """
+    Guardar en la base una cotizacion que NO paso por quote_list (lote SIPO, tabla
+    de subasta en el chat), una llamada por clave/solicitud. quote_list ya guarda sola:
+    para agregarle clave/cierre/vehiculo a una de esas, pasar `ref` sin `lineas`.
+
+    Args:
+        lineas: en el mismo orden mostrado: [{"numero_parte", "descripcion", "cantidad",
+                "fuente", "moneda": "USD"|"EUR", "precio_proveedor", "fob_usd",
+                "costo_quito_usd", "sugerido_usd", "motivo"}]. Omitir lo que no se tenga.
+        clave:  clave SIPO / solicitud. cierre: "AAAA-MM-DDTHH:MM-05:00".
+    """
+    from shared.cotizacion import subir_db, nueva_ref
+    campos = ("numero_parte", "descripcion", "cantidad", "fuente", "moneda", "precio_proveedor",
+              "fob_usd", "costo_quito_usd", "sugerido_usd", "motivo")
+    ref = (ref or "").strip().upper()
+    if not ref and not lineas:
+        return {"ok": False, "error": "faltan lineas (o ref para completar el encabezado)"}
+    nueva = not ref
+    ref = ref or (f"S{clave.strip()}".upper() if clave.strip() else nueva_ref())
+    cab = {"ref": ref, "cliente": cliente, "vin": vin, "vehiculo": vehiculo, "clave": clave.strip(),
+           "cierre": cierre, "tier": tier}
+    if nueva:
+        cab["origen"] = os.environ.get("MP_ORIGEN", "Alejandro")
+    cab = {k: v for k, v in cab.items() if v}
+    filas = []
+    for i, l in enumerate(lineas or [], 1):
+        fila = {k: (l.get(k) if l.get(k) != "" else None) for k in campos}
+        fila["cantidad"] = fila["cantidad"] or 1
+        fila["moneda"] = fila["moneda"] or "USD"
+        filas.append({"n": int(l.get("n") or i), **fila})
+    try:
+        subir_db(cab, filas)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"no se guardo: {e}"}
+    return {"ok": True, "ref": ref, "lineas": len(filas)}
+
+
+@mcp.tool()
+async def registrar_oferta(quien: str, precios: dict) -> dict:
+    """
+    Anotar el precio OFERTADO en una cotizacion guardada ("ofertado 858451 1:250 2:80").
+    Usar solo con precios que el usuario escribio.
+
+    Args:
+        quien:   ref (C1129-7F3A) o clave de la subasta.
+        precios: {"1": 250, "2": 80} (numero de fila o numero de parte: precio unitario USD).
+    """
+    from shared.cotizacion import ofertar
+    try:
+        return {"ok": True, **ofertar(quien, precios)}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e)}
+
+
 # ── Cotización vendida → pedido ────────────────────────────────────────────────
 
 @mcp.tool()
