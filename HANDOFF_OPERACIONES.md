@@ -29,6 +29,7 @@ Speak English with him, keep it short. He is in Europe/Budapest; the business is
 | Freight, customs or other bill | `record_expense` | total paid, IVA separately |
 | Proof of delivery | `record_delivery` | one photo = one order; "except X" = `excluir` |
 | Sales invoice | `registrar_factura` (skill utilidad) | subtotal without IVA + line ids |
+| Payment or retention | `registrar_cobro` | invoice number, amount received, retention IVA / renta. No partial payments; a shortfall closes only if he says so |
 | "profit" | `resumen_utilidad` | say what is missing |
 | "deshacer" | `undo_last` | |
 
@@ -69,10 +70,11 @@ If nothing is pending, say so in one line. If the computer is unreachable, still
 - Some older lines show cost above sale (e.g. Komatsu mirror, Mitsubishi door, CAT mirror): ask when relevant.
 - Profit tracking starts 29-Nov, no backfill. No invoices or bills recorded yet.
 
-## Build changes coming (from the coordinator, 29-Nov 18:45)
-- Session D of `HANDOUT_BUILD_2026-11-29.md` adds `registrar_cobro` (payments and retentions) and more
-  `actualizar_lineas` fields (instruccion, numero_guia, fecha_compra, orden_proveedor, costo_real_usd,
-  precio_venta). When Alejandro says "re-read the handoff", use them.
-- After Session D, **Santiago records deliveries, local shipment and his receipts by Telegram**. Always
+## Build changes in Session D (29-Nov; available after the app restart)
+- New: `registrar_cobro`; `actualizar_lineas` also writes instruccion, numero_guia, fecha_compra,
+  orden_proveedor, costo_real_usd, precio_venta, fecha_entrega. "-" empties destino, instruccion,
+  numero_guia or problema.
+- A weekly digest goes out by Telegram (Mondays 08:00 Quito; `/resumen` any time).
+- **Santiago records deliveries, local shipment and his receipts by Telegram**. Always
   look up current state before a write, and don't record the same delivery twice.
 - Monitoring: Vercel's colour coding plus your reminders. No separate alert system is being built.

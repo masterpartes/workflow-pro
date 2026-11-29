@@ -19,6 +19,7 @@
 | A freight, customs or other bill arrives | the bill | "gasto" |
 | Client receives | proof of delivery | "delivered" |
 | You invoice | the invoice | "factura" |
+| A client pays or sends a retention | transfer or retention receipt | "cobro" |
 | You want results | the period | "profit" |
 | Something is wrong | | "deshacer" |
 
@@ -26,6 +27,10 @@ Send things as they happen, even several at once. The agent shows what it read; 
 
 ## Reminders
 The agent writes a short list of what is waiting on you. Answer what you can; "skip" is fine. If a reminder does not appear for two working days, write: **"status, and re-set my reminders"**.
+
+## Santiago by Telegram
+- Delivery proof photo; "llegó X a Quito, va a Machala, guía AT-123"; receipts; "qué está pendiente"; "deshacé". Always preview, then "sí".
+- Weekly digest on Mondays 08:00 Quito (14:00 Budapest) while MODO_REMOTO runs; `/resumen` any time.
 
 ## Good to know
 - Santiago still quotes and records deliveries by Telegram. The agent checks before saving.

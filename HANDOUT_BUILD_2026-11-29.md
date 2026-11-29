@@ -30,14 +30,20 @@ input for the operations work (adopted below with Alejandro's decisions).
 - **Alejandro**: one pinned Claude app session (operations handoff) for awards, purchases, invoices, bills,
   proofs. **Santiago**: Telegram, same skills and tools as for quoting.
 - **No new alert system.** Vercel's colour coding is the monitor; reminders to Alejandro come from his
-  operations session. *(Assumption, not confirmed: no daily Telegram digest; can be added later in ~30 min.)*
-- Alert thresholds: use the proposal's defaults wherever a rule needs one *(assumption)*.
+  operations session. **Weekly** Telegram digest (confirmed 29-nov evening).
+- Alert thresholds: proposal defaults, "ok for now" (confirmed). Channels confirmed.
 - Unchanged: no parallel quoting process; no changes to `masterpartes-cotizacion` or the desktop process
   without showing the diff and getting OK; every write = preview then "sí"; never guess a part or price.
 
 ## 4. Remaining build: 2 sessions (target: today)
 
 ### Session D — Operations for Santiago in Telegram + data gaps (≈90 min)
+**Status 29-nov evening: code written and tested on a simulated base; NOT yet tested live.** Pending
+(Alejandro): paste `supabase/migrations/012_atrasado.sql`; restart the Claude app (quit from tray) and
+MODO_REMOTO; run the "Done when" tests by Telegram; `PUBLICAR.bat`. Added: weekly digest
+(`relay/resumen.py`, Mondays 08:00 Quito, `/resumen` on demand); `MP_USUARIO=Santiago` lock in
+`shared/ops.py`; undo refuses if a field changed later; delivery no longer marks cancelled lines.
+Backups in the bot folder: `*.bak-2026-11-29-D` (remove in Session E).
 1. **Tools / data gaps** (`mcp_server/server.py`, all with preview + "sí" + `bot_log`):
    - `registrar_cobro(factura_numero, fecha, monto, retencion_iva, retencion_renta, usuario)` → sets
      `OrderItem.fecha_cobro` on that invoice's lines and the `Invoice` status/amounts. Alejandro only.
@@ -63,6 +69,7 @@ input for the operations work (adopted below with Alejandro's decisions).
    Then: restart MODO_REMOTO, commit, `PUBLICAR.bat` (dashboard code unchanged, but keeps GitHub in sync).
 
 ### Session E — Close-out (≈45 min, Alejandro at the laptop)
+0. First confirm Session D's live tests. Pedidos page has no labels for `en_quito` / `despachado`: check.
 1. **Dashboard consistency** (built-in browser, Alejandro signs in): Pedidos and Facturación agree with
    Líneas; `Invoice.monto_total` is written without IVA by `registrar_factura` — check what Facturación
    expects and fix the side that is wrong. Verify the first real invoice end to end (`fecha_factura` on lines).

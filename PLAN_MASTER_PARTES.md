@@ -1,6 +1,7 @@
 # PLAN MASTER PARTES — memoria de la construcción (fuente de verdad)
 
 **29-nov 18:45: la lista de trabajo vigente está en `HANDOUT_BUILD_2026-11-29.md` v2 (quedan sesiones D y E; A, C y seguridad hechas; B descartada). Este archivo queda como historia y decisiones.**
+**29-nov noche: sesión D en código (ver handout); la sección "PRÓXIMA SESIÓN" de abajo está superada.**
 
 Leer ESTO primero en cada sesión. Actualizar la sección "Estado" al terminar cada paso.
 Acordado con Alejandro el 25-nov-2026. Reemplaza los planes de los handoffs anteriores.

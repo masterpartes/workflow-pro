@@ -44,6 +44,11 @@ def usuario_valido(u: str) -> str:
     v = USUARIOS.get((u or "").strip().lower())
     if not v:
         raise OpsError(f"usuario desconocido '{u}'. Debe ser Alejandro o Santiago.")
+    # Candado: el relay de Telegram fija MP_USUARIO=Santiago. El modelo no puede
+    # declararse otro usuario, diga lo que diga el mensaje.
+    fijo = USUARIOS.get(os.environ.get("MP_USUARIO", "").strip().lower())
+    if fijo and v != fijo:
+        raise OpsError(f"desde este canal el usuario es {fijo}; eso lo hace el dueño desde su app")
     return v
 
 

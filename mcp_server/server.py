@@ -572,7 +572,7 @@ async def record_delivery(pedido: str, usuario: str, foto_path: str = "",
                                         "cliente": o["cliente"], "placa": o.get("placa")}
                                        for o in (cands or [])]}
             items = await select(c, "OrderItem", {"pedido_id": f"eq.{order['id']}", "select": "*"})
-            pend = [i for i in items if i["estado"] != "entregado"]
+            pend = [i for i in items if i["estado"] not in ("entregado", "cancelado")]
             ex = [e.lower() for e in (excluir or [])]
             fuera = [i for i in pend if i["id"] in (excluir or [])
                      or any(e in (i["producto_nombre"] or "").lower() for e in ex)]
@@ -706,6 +706,16 @@ async def undo_last(usuario: str, confirmar: bool = False) -> dict:
             if not confirmar:
                 return {"ok": True, "vista_previa": True, "texto": texto + "\n¿Sí?"}
             filas = sorted(filas, key=lambda r: r["tabla"] == "Order")
+            # si alguien cambio despues alguno de esos campos, no se pisa: no se deshace nada
+            for r in filas:
+                if r["tabla"] == "Gasto" or not r["antes"]:
+                    continue
+                act = await select(c, r["tabla"], {"id": f"eq.{r['fila_id']}", "select": "*"})
+                cambiados = [k for k in r["antes"]
+                             if act and k in (r.get("despues") or {}) and act[0].get(k) != r["despues"][k]]
+                if cambiados:
+                    raise OpsError("no se puede deshacer: despues se volvio a cambiar "
+                                   + ", ".join(cambiados) + ". Que lo revise el dueño.")
             for r in filas:
                 if r["tabla"] == "Gasto":
                     await update(c, "Gasto", r["fila_id"], {"estado": "anulado"})
@@ -724,7 +734,13 @@ _ESTADOS_LINEA = ("adjudicado", "comprado", "transito", "en_bodega", "despachado
                   "en_aduana", "en_quito", "enviado_cliente", "entregado", "cancelado")
 _CAMPOS_LINEA = ("estado", "numero_parte", "proveedor", "precio_compra", "tracking_number",
                  "wr_bodega", "valor_declarado", "peso_kg", "subpartida", "arancel_pct",
-                 "despacho", "fecha_despacho", "destino", "problema", "notas", "factura_numero")
+                 "despacho", "fecha_despacho", "destino", "problema", "notas", "factura_numero",
+                 "instruccion", "numero_guia", "fecha_compra", "orden_proveedor",
+                 "costo_real_usd", "precio_venta", "fecha_entrega")
+# Santiago (Telegram): solo envio local. Se valida aca, no en las instrucciones del agente.
+_CAMPOS_SANTIAGO = ("estado", "destino", "instruccion", "numero_guia", "problema")
+_ESTADOS_SANTIAGO = ("en_quito", "enviado_cliente", "entregado")
+_CAMPOS_BORRABLES = ("destino", "instruccion", "numero_guia", "problema")   # valor "-" = vaciar
 
 
 def _alnum(x) -> str:
@@ -838,22 +854,25 @@ async def registrar_pedido(cliente: str, nombre_pedido: str, items: list[dict], 
 @mcp.tool()
 async def actualizar_lineas(cambios: list[dict], usuario: str, confirmar: bool = False) -> dict:
     """
-    Cambiar lineas existentes: despacho Panatlantic, tracking, estado, costo de compra.
-    Solo Alejandro. Vista previa primero; escribir solo tras "si". Se deshace con undo_last.
+    Cambiar lineas existentes: despacho Panatlantic, tracking, estado, costo de compra, envio local.
+    Alejandro: todos los campos. Santiago: solo estado (en_quito, enviado_cliente, entregado;
+    nunca hacia atras), destino, instruccion, numero_guia (guia local), problema.
+    Vista previa primero; escribir solo tras "si". Se deshace con undo_last.
 
     Args:
         cambios: [{"id": id del OrderItem (buscarlo con db_select), y solo lo que cambia:
                   estado, numero_parte, proveedor, precio_compra (unitario USD), tracking_number,
                   wr_bodega, valor_declarado, peso_kg, subpartida, arancel_pct (0.15 = 15 %),
-                  despacho, fecha_despacho, destino, problema, notas, factura_numero}]
+                  despacho, fecha_despacho, destino, problema, notas, factura_numero,
+                  instruccion, numero_guia, fecha_compra (AAAA-MM-DD), orden_proveedor,
+                  costo_real_usd (unitario), precio_venta (unitario sin IVA), fecha_entrega}]
+                 En destino, instruccion, numero_guia y problema el valor "-" vacia el campo.
                  No adivinar a que linea corresponde una pieza: si hay duda, preguntar.
     """
     import httpx, uuid as _u
-    from shared.ops import select, update, log, usuario_valido, OpsError
+    from shared.ops import select, update, log, usuario_valido, hoy_quito, OpsError
     try:
         u = usuario_valido(usuario)
-        if u != "Alejandro":
-            raise OpsError("cambiar lineas lo hace solo el dueño")
         if not cambios:
             raise OpsError("no vino ningun cambio")
         ids = [str(x.get("id") or "") for x in cambios]
@@ -862,9 +881,10 @@ async def actualizar_lineas(cambios: list[dict], usuario: str, confirmar: bool =
         plan, lineas, avisos = [], [], []
         async with httpx.AsyncClient(timeout=60) as c:
             for x in cambios:
-                malos = [k for k in x if k != "id" and k not in _CAMPOS_LINEA]
+                permitidos = _CAMPOS_SANTIAGO if u == "Santiago" else _CAMPOS_LINEA
+                malos = [k for k in x if k != "id" and k not in permitidos]
                 if malos:
-                    raise OpsError(f"campos no permitidos: {', '.join(malos)}")
+                    raise OpsError(f"campos no permitidos para {u}: {', '.join(malos)}")
                 rows = await select(c, "OrderItem", {"id": f"eq.{x['id']}",
                                                      "select": "*,Order(placa,cliente)"})
                 if not rows:
@@ -877,6 +897,24 @@ async def actualizar_lineas(cambios: list[dict], usuario: str, confirmar: bool =
                     if (nuevo["estado"] != "cancelado" and it["estado"] in _ESTADOS_LINEA and
                             _ESTADOS_LINEA.index(nuevo["estado"]) < _ESTADOS_LINEA.index(it["estado"])):
                         avisos.append(f"{it['producto_nombre']}: vuelve atrás de {it['estado']} a {nuevo['estado']}")
+                if u == "Santiago":
+                    if it["estado"] == "cancelado":
+                        raise OpsError(f"{it['producto_nombre']} esta cancelada: lo revisa el dueño")
+                    e = nuevo.get("estado")
+                    if e and e != it["estado"]:
+                        if e not in _ESTADOS_SANTIAGO:
+                            raise OpsError(f"Santiago solo puede poner: {', '.join(_ESTADOS_SANTIAGO)}")
+                        if _ESTADOS_LINEA.index(e) < _ESTADOS_LINEA.index(it["estado"]):
+                            raise OpsError(f"{it['producto_nombre']} ya esta en {it['estado']}: "
+                                           "volver atras lo hace el dueño")
+                        if it["estado"] in ("adjudicado", "comprado"):
+                            avisos.append(f"{it['producto_nombre']}: figuraba como {it['estado']}")
+                if (nuevo.get("estado") == "entregado" and it["estado"] != "entregado"
+                        and not nuevo.get("fecha_entrega") and not it.get("fecha_entrega")):
+                    nuevo["fecha_entrega"] = hoy_quito()
+                for k in _CAMPOS_BORRABLES:
+                    if nuevo.get(k) == "-":
+                        nuevo[k] = None
                 if "arancel_pct" in nuevo and float(nuevo["arancel_pct"]) > 1:
                     nuevo["arancel_pct"] = float(nuevo["arancel_pct"]) / 100
                 nuevo = {k: v for k, v in nuevo.items() if it.get(k) != v}
@@ -970,6 +1008,109 @@ async def registrar_factura(numero_factura: str, pedido: str, subtotal_sin_iva: 
                           {"factura_numero": x.get("factura_numero"), "fecha_factura": x.get("fecha_factura")},
                           {"factura_numero": num, "fecha_factura": f, "_lote": lote})
         return {"ok": True, "escrito": True, "texto": f"✓ Factura {num} registrada."}
+    except (OpsError, ValueError) as e:
+        return {"ok": False, "error": str(e)}
+
+
+_IVA = 0.15
+
+
+@mcp.tool()
+async def registrar_cobro(factura_numero: str, usuario: str, monto: float = 0,
+                          retencion_iva: float = 0, retencion_renta: float = 0, fecha: str = "",
+                          cerrar_con_diferencia: bool = False, confirmar: bool = False) -> dict:
+    """
+    Registrar el COBRO de una factura de venta y/o sus retenciones. Solo Alejandro.
+    Vista previa primero; escribir solo tras "si". Se deshace con undo_last.
+
+    Args:
+        factura_numero: como esta en la factura / en las lineas.
+        monto:          USD recibido en el banco o efectivo. 0 = solo llego la retencion
+                        (la factura queda en 'retencion' y sigue por cobrar).
+        retencion_iva, retencion_renta: USD de los comprobantes de retencion. Si ya se
+                        habian registrado antes, dejar 0.
+        fecha:          AAAA-MM-DD del cobro; por defecto hoy en Quito.
+        cerrar_con_diferencia: True solo si el dueño confirma que la factura queda cobrada
+                        aunque monto + retenciones no lleguen al total. No hay cobros parciales.
+    """
+    import httpx, uuid as _u, datetime as dt
+    from shared.ops import select, update, log, usuario_valido, hoy_quito, OpsError
+    try:
+        u = usuario_valido(usuario)
+        if u != "Alejandro":
+            raise OpsError("registrar cobros lo hace solo el dueño")
+        num = (factura_numero or "").strip()
+        monto, riva, rrenta = (round(float(v or 0), 2) for v in (monto, retencion_iva, retencion_renta))
+        if not num:
+            raise OpsError("falta el numero de factura")
+        if min(monto, riva, rrenta) < 0 or not (monto or riva or rrenta):
+            raise OpsError("falta el monto cobrado o la retencion")
+        f = dt.date.fromisoformat(fecha or hoy_quito()).isoformat()
+        async with httpx.AsyncClient(timeout=60) as c:
+            invs = await select(c, "Invoice", {"numero_factura": f"eq.{num}", "select": "*"})
+            if len(invs) > 1:
+                raise OpsError(f"hay {len(invs)} facturas con el numero {num}: corregir en Facturacion")
+            inv = invs[0] if invs else None
+            lineas = await select(c, "OrderItem", {"factura_numero": f"eq.{num}", "select": "*"})
+            if not inv and not lineas:
+                raise OpsError(f"no encuentro la factura {num} ni lineas con ese numero")
+            pendientes = [x for x in lineas if not x.get("fecha_cobro")]
+            if (inv and inv.get("estado") == "pagado" and not pendientes) or (
+                    not inv and not pendientes):
+                raise OpsError(f"la factura {num} ya figura cobrada")
+
+            previa = float((inv or {}).get("monto_retencion") or 0)
+            ret = round(riva + rrenta, 2) or previa
+            total, base = None, ""
+            if inv and inv.get("monto_total") is not None:
+                sin_iva = "sin IVA" in (inv.get("notas") or "")
+                total = float(inv["monto_total"]) * (1 + _IVA if sin_iva else 1)
+                base = f"{float(inv['monto_total']):,.2f}" + (" + IVA 15%" if sin_iva else " (como en Facturación)")
+            elif lineas and all(x.get("precio_venta") is not None for x in lineas):
+                neto = sum(float(x["precio_venta"]) * (x.get("cantidad") or 1) for x in lineas)
+                total, base = neto * (1 + _IVA), f"{neto:,.2f} + IVA 15% (según las líneas)"
+            cobra = monto > 0
+            falta = round(total - monto - ret, 2) if total is not None else None
+            corto = cobra and falta is not None and falta > 1
+
+            texto = (f"Cobro factura {num} · {f}\n"
+                     + (f"{inv['cliente']} · {inv['pedido_numero']}\n" if inv else "")
+                     + (f"Total esperado {total:,.2f} = {base}\n" if total is not None else "")
+                     + f"Recibido {monto:,.2f} · retenciones {ret:,.2f}"
+                     + (f" (IVA {riva:,.2f}, renta {rrenta:,.2f})" if riva or rrenta else "")
+                     + (f"\nLíneas que salen de Por cobrar: "
+                        + ", ".join(x["producto_nombre"][:30] for x in pendientes)
+                        if cobra and pendientes else "")
+                     + ("" if cobra else "\nSolo retención: la factura sigue por cobrar")
+                     + ("" if inv else "\n⚠ no está en Facturación: solo se marcan las líneas")
+                     + ("\n⚠ sin líneas con ese número en Líneas" if not lineas else "")
+                     + (f"\n⚠ faltan {falta:,.2f} para el total" if corto else "")
+                     + (f"\n⚠ sobran {-falta:,.2f} sobre el total" if falta is not None and falta < -1 else ""))
+            if corto and not cerrar_con_diferencia:
+                return {"ok": False, "diferencia": falta, "texto": texto,
+                        "error": "No cubre el total. Preguntar al dueño si queda cobrada igual."}
+            if not inv and not cobra:
+                raise OpsError("sin registro en Facturación no hay donde guardar solo la retencion")
+            if not confirmar:
+                return {"ok": True, "vista_previa": True, "texto": texto + "\n¿Sí?"}
+
+            lote = _u.uuid4().hex
+            if inv:
+                detalle = (f"{f}: recibido {monto:,.2f}"
+                           + (f", ret. IVA {riva:,.2f}, ret. renta {rrenta:,.2f}" if riva or rrenta else ""))
+                nuevo = {"estado": "pagado" if cobra else "retencion", "monto_retencion": ret,
+                         "notas": " | ".join(p for p in (inv.get("notas"), detalle) if p)}
+                if cobra:
+                    nuevo["fecha_pago"] = f
+                antes = {k: inv.get(k) for k in nuevo}
+                await update(c, "Invoice", inv["id"], nuevo)
+                await log(c, u, "registrar_cobro", "Invoice", inv["id"], antes, {**nuevo, "_lote": lote})
+            for x in (pendientes if cobra else []):
+                await update(c, "OrderItem", x["id"], {"fecha_cobro": f})
+                await log(c, u, "registrar_cobro", "OrderItem", x["id"],
+                          {"fecha_cobro": None}, {"fecha_cobro": f, "_lote": lote})
+        return {"ok": True, "escrito": True,
+                "texto": f"✓ {'Cobro' if cobra else 'Retención'} de la factura {num} registrado."}
     except (OpsError, ValueError) as e:
         return {"ok": False, "error": str(e)}
 
