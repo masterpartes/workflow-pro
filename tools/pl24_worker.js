@@ -43,9 +43,12 @@
         var t = "";
         try { t = f.contentDocument && f.contentDocument.body ? f.contentDocument.body.innerText : ""; } catch (e) {}
         if (sinSesion(t)) { clearInterval(iv); f.remove(); mal(new Error("pl24_sin_sesion")); return; }
-        if (listo(t) || Date.now() - t0 > ESPERA_MS) {
-          clearInterval(iv); f.remove();
-          if (listo(t)) ok(t); else mal(new Error("pl24_timeout"));
+        var listoYa = listo(t, f);
+        if (listoYa || Date.now() - t0 > ESPERA_MS) {
+          clearInterval(iv);
+          try { leer.url = f.contentWindow.location.href; } catch (e) { leer.url = ""; }
+          f.remove();
+          if (listoYa) ok(t); else mal(new Error("pl24_timeout"));
         }
       }, 400);
       document.body.appendChild(f);
@@ -171,6 +174,122 @@
     return "/pl24-app/" + servicio + "/" + vin + "/" + btoa(JSON.stringify(j));
   }
 
+  /* ── Mercedes-Benz (mercedes_parts, catálogo /p5daimler/) — 30-nov-2026 ──
+   * La búsqueda no trae números: da "DESCRIPCIÓN / MG nombre / SG nombre". La URL
+   * de la búsqueda se reescribe con el grupo (cat=C253_FX, subAggregate=n-r…), con
+   * eso se arma el link directo a la lámina (bomlist) del MG/SG elegido. */
+  function hitsMB(t) {
+    var i = t.indexOf("Search:"); if (i < 0) return [];
+    // tabla (encabezado una vez) o tarjetas (etiqueta por fila): se quitan las etiquetas y quedan tríos
+    var L = t.slice(i).split("\n").map(function (x) { return x.trim(); })
+      .filter(function (x) { return x && !/^(Description|Main group|Sub group)$/.test(x); });
+    var out = [];
+    for (var k = 1; k + 2 < L.length; k += 3) {
+      var mg = L[k + 1].match(/^(\d{2}) (.+)$/), sg = L[k + 2].match(/^(\w{3}) (.+)$/);
+      if (!mg || !sg) break;
+      out.push({ numero: "", descripcion: L[k], mg: mg[1], sg: sg[1], grupo: mg[2] + " / " + sg[2] });
+    }
+    return out.slice(0, 15);
+  }
+  function urlDe(f) { try { return f.contentWindow.location.href; } catch (e) { return ""; } }
+  function paramsMB(href) {
+    try {
+      var seg = new URL(href, location.origin).pathname.split("/")[4];
+      var j = JSON.parse(atob(decodeURIComponent(decodeURIComponent(seg))));
+      var q = new URLSearchParams(String(j.path || "").split("?")[1] || "");
+      if (!q.get("cat")) return null;
+      return { cat: q.get("cat"), subAggregate: q.get("subAggregate") || "", upds: q.get("upds") || "ND",
+               productClassId: q.get("productClassId") || "P", scope: q.get("scope") || "F" };
+    } catch (e) { return null; }
+  }
+  function urlLaminaMB(vin, p, mg, sg) {
+    var j = { path: "/p5daimler/extern/bom/vin?bomIdType=position&cat=" + p.cat + "&lang=en&mainGroup=" + mg +
+                    "&productClassId=" + p.productClassId + "&scope=" + p.scope + "&serviceName=mercedes_parts" +
+                    "&subAggregate=" + p.subAggregate + "&subGroup=" + sg + "&upds=" + p.upds + "&vin=" + vin,
+              wid: "bomlist", auto: false };
+    return "/pl24-app/mercedes_parts/" + vin + "/" + encodeURIComponent(encodeURIComponent(btoa(JSON.stringify(j))));
+  }
+  var NUM_MB = /^(?:[A-Z] \d{3} \d{3} \d{2} \d{2}(?: [0-9A-Z]{2,5})?|N \d{6} \d{6})$/;
+  function filasMB(t) {               // "Pos | Part no. | Descripción | Observación | Cant | Código" por fila
+    var i = t.lastIndexOf("\nPos.\n"); if (i < 0) return "";
+    var L = t.slice(i).split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
+    var filas = [], cur = null;
+    for (var k = 0; k < L.length; k++) {
+      if (/^\d{1,4}$/.test(L[k]) && k + 1 < L.length && NUM_MB.test(L[k + 1])) {
+        if (cur) filas.push(cur.join(" | "));
+        cur = [L[k], L[k + 1]]; k++;
+      } else if (cur) cur.push(L[k]);
+    }
+    if (cur) filas.push(cur.join(" | "));
+    return filas.join("\n").slice(0, 5000);
+  }
+  function listoBomMB() {
+    var previo = -1;
+    return function (x) {
+      var i = x.lastIndexOf("\nPos.\n"), estable = x.length === previo; previo = x.length;
+      return estable && i >= 0 && /\n(?:[A-Z] \d{3} \d{3} \d{2} \d{2}|N \d{6} \d{6})\n/.test(x.slice(i));
+    };
+  }
+  async function procesarMB(vin, terminos, base) {
+    var out = { fuente: "Partslink24", vin: vin, servicio: "mercedes_parts", vehiculo: "", piezas: [],
+                nota: "Mercedes: la búsqueda no trae números; los números salen de la lámina (Pos | Part no. | Descripción | Observación | Cant | Code). Elegir por Observación y Code." };
+    var leidas = {}, params = null;
+    for (var k = 0; k < terminos.length; k++) {
+      var tq = String(terminos[k].en || terminos[k].desc || "").replace(/[^\w\s,\-]/g, " ").trim().slice(0, 60);
+      pintar("MB buscando " + (k + 1) + "/" + terminos.length + " " + tq);
+      latido();
+      var res = { desc: terminos[k].desc || tq, busqueda: tq, hits: [], laminas: [] };
+      out.piezas.push(res);
+      if (!tq) continue;
+      var t = "";
+      try {
+        t = await leer(base + "search?q=" + encodeURIComponent(tq) + "&lang=en&desktop=true", function (x, f) {
+          if (!/Search:/.test(x)) return false;
+          if (/No hits|no results|No entries/i.test(x)) return true;
+          return hitsMB(x).length > 0 && !!paramsMB(urlDe(f));
+        });
+      } catch (e) {
+        if (e.message === "pl24_sin_sesion") throw e;
+        res.error = e.message === "pl24_timeout" ? "sin resultados" : e.message; continue;
+      }
+      params = paramsMB(leer.url) || params;
+      if (!out.vehiculo) {
+        var a = t.indexOf("Mercedes-Benz"), b = t.indexOf("Search:");
+        if (a >= 0 && b > a) out.vehiculo = txt(t.slice(a, b)).replace(/\n/g, " · ").slice(0, 300);
+      }
+      res.hits = hitsMB(t);
+      var pal = tq.toLowerCase().split(/[\s,]+/).filter(function (w) { return w.length > 2; });
+      var puntuar = function (h) {
+        var d = h.descripcion.toLowerCase(), g = h.grupo.toLowerCase(), sc = 0;
+        pal.forEach(function (w, i) { if (d.indexOf(w) >= 0) sc += 2 * (i === 0 ? 2 : 1); if (g.indexOf(w) >= 0) sc += 1; });
+        ["screw", "bolt", "nut", "clip", "rivet", "seal", "grommet", "bracket", "holder", "cable", "harness"].forEach(function (w) {
+          if (d.indexOf(w) >= 0 && tq.toLowerCase().indexOf(w) < 0) sc -= 3;
+        });
+        return sc;
+      };
+      var grupos = [];
+      res.hits.map(function (h, n) { return { h: h, n: n, sc: puntuar(h) }; })
+        .sort(function (x, y) { return y.sc - x.sc || x.n - y.n; })
+        .forEach(function (x) { var c = x.h.mg + "|" + x.h.sg; if (grupos.indexOf(c) < 0) grupos.push(c); });
+      if (!params) { res.error = "no pude leer el grupo del vehículo (cat)"; continue; }
+      for (var u = 0; u < Math.min(grupos.length, 2); u++) {
+        var p = grupos[u].split("|");
+        if (leidas[grupos[u]] === undefined) {
+          try {
+            var tl = await leer(urlLaminaMB(vin, params, p[0], p[1]), listoBomMB());
+            leidas[grupos[u]] = filasMB(tl);
+          } catch (e) {
+            if (e.message === "pl24_sin_sesion") throw e;
+            leidas[grupos[u]] = "";
+          }
+        }
+        if (leidas[grupos[u]]) res.laminas.push({ grupo: p[0] + "/" + p[1], texto: leidas[grupos[u]] });
+      }
+      res.hits = res.hits.slice(0, 8);
+    }
+    return out;
+  }
+
   async function procesar(job) {
     var vin = String(job.vin || "").replace(/^PL24:/, "").toUpperCase();
     var d = job.descripciones || {};
@@ -179,6 +298,7 @@
     if (!SERV_RE.test(servicio)) throw new Error("servicio_invalido");
     var terminos = (d.terminos || []).slice(0, d.completo ? 60 : 12);
     var base = "/pl24-app/" + servicio + "/" + vin + "/0/";
+    if (servicio === "mercedes_parts") return procesarMB(vin, terminos, base);
     var vehiculo = await leer(base + "vehicle", function (t) { return /Vehicle data/.test(t) && /Main group/.test(t); });
     var iv = vehiculo.indexOf("Vehicle data"), fv = vehiculo.indexOf("Main group");
     var out = { fuente: "Partslink24", vin: vin, servicio: servicio,

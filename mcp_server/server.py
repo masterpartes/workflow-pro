@@ -1558,7 +1558,8 @@ async def catalogo_partsouq(vin: str, descripciones: list[str]) -> dict:
 async def catalogo_partslink24(vin: str, piezas: list[dict], servicio: str = "") -> dict:
     """
     PARTSLINK24 POR VIN, en UNA llamada (lo lee el worker en la pestaña de Partslink24 del dueño,
-    con su sesión). Para europeos: Skoda, VW, Audi, Seat, Peugeot, Citroën, Renault, Dacia, BMW, Mini.
+    con su sesión). Para europeos: Skoda, VW, Audi, Seat, Peugeot, Citroën, Renault, Dacia, BMW, Mini, Mercedes-Benz
+    (Mercedes: los números vienen en `laminas[].texto`, filas Pos | Part no. | Descripción | Observación | Cant | Code).
     Por pieza devuelve los resultados de la búsqueda filtrada por VIN (número, descripción con fechas
     y variantes, grupo, ilustración) y, para el grupo VW, el texto de la lámina con todas las variantes.
     Vos elegís el número correcto (fechas de producción del VIN, equipamiento, restricciones).

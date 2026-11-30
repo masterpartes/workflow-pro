@@ -220,6 +220,10 @@ PL24_WMI = {
     "VF7": "citroen_parts", "VR7": "citroen_parts", "935": "citroen_parts", "8BC": "citroen_parts",
     "VF1": "renault_parts", "93Y": "renault_parts", "VF6": "renault_parts", "UU1": "dacia_parts",
     "WBA": "bmw_parts", "WBS": "bmw_parts", "WBX": "bmw_parts", "WMW": "mini_parts",
+    # Mercedes-Benz (30-nov): W1K/W1N/W1V nuevos, WDB/WDC/WDD/WDF antiguos, 4JG/55S EE.UU., 8AC Argentina
+    "W1K": "mercedes_parts", "W1N": "mercedes_parts", "W1V": "mercedes_parts", "W1W": "mercedes_parts",
+    "WDB": "mercedes_parts", "WDC": "mercedes_parts", "WDD": "mercedes_parts", "WDF": "mercedes_parts",
+    "WMX": "mercedes_parts", "4JG": "mercedes_parts", "55S": "mercedes_parts", "8AC": "mercedes_parts",
 }
 
 
